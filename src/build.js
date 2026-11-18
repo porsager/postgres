@@ -146,6 +146,15 @@ function context(sql) {
 
   let i = sql.length - 1
     , depth = 0
+    , cuts
+    , cut
+
+  const dashes = []
+  for (let j = sql.indexOf('--'); j > -1; j = sql.indexOf('--', j + 2))
+    dashes.push(j)
+
+  let dash = dashes.length - 1
+    , eol = dash > -1 ? sql.indexOf('\n', dashes[dash]) : -1
 
   while (i >= 0) {
     const c = sql[i]
@@ -185,11 +194,53 @@ function context(sql) {
       if (word && stops.has(word))
         return null
       word && words.push(word)
+    } else if (c === '/' && sql[i - 1] === '*') {
+      i -= 2
+      for (let n = 1; i > 0 && n;)
+        sql[i] === '/' && sql[i - 1] === '*' ? (n++, i -= 2) : sql[i] === '*' && sql[i - 1] === '/' ? (n--, i -= 2) : i--
+    } else if (c === '\n' && dash > -1) {
+      if (dashes[dash] > i) {
+        while (dashes[dash] > i)
+          dash--
+        eol = dash > -1 ? sql.indexOf('\n', dashes[dash]) : -1
+      }
+      if (eol === i) {
+        const start = sql.lastIndexOf('\n', i - 1) + 1
+        if (cuts || /['"]|\*\//.test(sql.slice(start, i))) {
+          cuts || (cuts = comments(sql, i), cut = cuts.length - 1)
+          while (cuts[cut] >= i)
+            cut--
+          cuts[cut] >= start && (i = cuts[cut])
+        } else {
+          i = sql.indexOf('--', start)
+        }
+      }
+      i--
     } else {
       i--
     }
   }
   return null
+}
+
+function comments(sql, end) {
+  const xs = []
+  for (let i = 0, c, n; i < end; i++) {
+    c = sql.charCodeAt(i)
+    if (c === 45 && sql.charCodeAt(i + 1) === 45) {
+      xs.push(i)
+      i = sql.indexOf('\n', i)
+      i < 0 && (i = end)
+    } else if (c === 39 || c === 34) {
+      i = sql.indexOf(sql[i], i + 1)
+      i < 0 && (i = end)
+    } else if (c === 47 && sql.charCodeAt(i + 1) === 42) {
+      for (n = 1, i += 2; n && i < end; i++)
+        sql.startsWith('/*', i) ? (n++, i++) : sql.startsWith('*/', i) && (n--, i++)
+      i--
+    }
+  }
+  return xs
 }
 
 function isWord(x) {
