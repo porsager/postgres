@@ -173,9 +173,9 @@ function context(sql) {
         words[words.length - 1] = sql.slice(i + 1, end + 1) + words[words.length - 1]
       else if (depth === 0 && c === '"')
         words.push(sql.slice(i + 1, end + 1))
-    } else if (/[a-z_0-9$]/i.test(c)) {
+    } else if (isWord(c)) {
       const end = i + 1
-      while (i >= 0 && /[a-z_0-9$.]/i.test(sql[i]))
+      while (i >= 0 && (isWord(sql[i]) || sql[i] === '.'))
         i--
       const word = depth === 0 && sql.slice(i + 1, end).toLowerCase()
       if (word && clauses[word])
@@ -192,6 +192,10 @@ function context(sql) {
   return null
 }
 
+function isWord(x) {
+  return x >= 'a' ? x <= 'z' : x >= 'A' ? x <= 'Z' || x === '_' : x >= '0' ? x <= '9' : x === '$'
+}
+
 function previous(sql, i) {
   while (i >= 0 && /\s/.test(sql[i]))
     i--
@@ -200,7 +204,7 @@ function previous(sql, i) {
     return '"'
 
   const end = i + 1
-  while (i >= 0 && /[a-z_0-9$.]/i.test(sql[i]))
+  while (i >= 0 && (isWord(sql[i]) || sql[i] === '.'))
     i--
 
   return sql.slice(i + 1, end).toLowerCase()
