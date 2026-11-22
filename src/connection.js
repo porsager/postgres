@@ -33,6 +33,7 @@ export function Connection(ready, options, events) {
       , running = new Set()
       , open = new Set()
       , prepared = new Map()
+      , plains = new WeakMap()
       , out = p.Writer()
       , frames = p.Frames(frame, socket.shared, error => (connection.fatal = error, socket.destroy()))
 
@@ -941,7 +942,7 @@ export function Connection(ready, options, events) {
     x.bound = true
     if (!x.columns && x.entry) {
       x.columns = x.entry.columns
-      x.result.columns = x.columns
+      x.result.columns = shown(x, x.columns)
     }
   }
 
@@ -967,7 +968,7 @@ export function Connection(ready, options, events) {
       x.result = new Result()
     }
     x.columns = columns
-    x.result.columns = columns
+    x.result.columns = shown(x, columns)
     if (x.learn) {
       x.learn = false
       x.entry && x.entry.owner === x && (x.entry.columns = columns, learned(x.entry, x.statement))
@@ -977,22 +978,32 @@ export function Connection(ready, options, events) {
 
   function column(name, table, number, type) {
     const parser = events.parser(type)
-    return {
-      name: transform.column.from ? transform.column.from(name) : name,
-      parser: parser.identity ? null : parser,
-      decode: events.decoder(type, parser),
-      table,
-      number,
-      type
-    }
+        , x = {
+          name: transform.column.from ? transform.column.from(name) : name,
+          parser: parser.identity ? null : parser,
+          decode: events.decoder(type, parser),
+          table,
+          number,
+          type
+        }
+    transform.column.from && (x._name = name)
+    return x
+  }
+
+  function shown(x, columns) {
+    if (!x.query || !x.query.untransformed || !columns)
+      return columns
+    let plain = plains.get(columns)
+    plain || plains.set(columns, plain = transform.column.from ? columns.map(c => ({ ...c, name: c._name })) : columns.slice())
+    return plain
   }
 
   function DataRow(x, start) {
     const item = sent[0]
         , { query } = item
         , raw = query.isRaw
-        , from = raw !== true ? transform.value.from : null
-        , shape = item.shaped === item.columns ? item.reader : (item.shaped = item.columns, item.reader = query.ownParsers && raw !== true ? Parsed(item.columns, query.ownParsers) : Rows(item.columns))
+        , from = raw !== true && !query.untransformed ? transform.value.from : null
+        , shape = item.shaped === item.columns ? item.reader : (item.shaped = item.columns, item.reader = query.ownParsers && raw !== true ? Parsed(shown(item, item.columns), query.ownParsers) : Rows(shown(item, item.columns)))
         , columns = shape.columns
         , fast = raw !== true && read(shape, !!raw, text, from)
         , n = columns.length
@@ -1024,7 +1035,7 @@ export function Connection(ready, options, events) {
       }
     }
 
-    const out = transform.row.from ? transform.row.from(row) : row
+    const out = transform.row.from && !query.untransformed ? transform.row.from(row) : row
     query.forEachFn
       ? query.forEachFn(out, result)
       : result[result.length] = out
@@ -1040,7 +1051,7 @@ export function Connection(ready, options, events) {
     result.state = connection.backend
     result.statement = item
     item.query && (item.query.source = item)
-    item.kind === 'simple' || (result.columns = result.columns || item.columns)
+    item.kind === 'simple' || (result.columns = result.columns || shown(item, item.columns))
 
     item.final && (item.stream && Object.assign(item.stream, { count, command }), item.final(), item.final = null)
     item.kind !== 'simple' && (item.completed = true)
@@ -1559,7 +1570,7 @@ function Rows(columns) {
 function Parsed(columns, parsers) {
   const state = Rows(columns)
       , list = columns.map(typeof parsers === 'function'
-        ? c => parsers(c) || null
+        ? (c, i) => parsers(c, i) || null
         : c => c.type in parsers ? parsers[c.type] || null : c.parser
       )
 

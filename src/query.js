@@ -28,6 +28,7 @@ export class Query extends Promise {
     this.args = args
     this.handler = handler
     this.options = options
+    this.untransformed = false
 
     this.state = null
     this.source = null
@@ -139,6 +140,11 @@ export class Query extends Promise {
     const abort = () => this.cancel().catch(noop)
     signal.addEventListener('abort', abort, { once: true })
     this.aborts = () => (this.aborts = null, signal.removeEventListener('abort', abort))
+    return this
+  }
+
+  transform(transform) {
+    this.untransformed = transform === false
     return this
   }
 
