@@ -153,21 +153,32 @@ t('Async stack trace', async() => {
   ]
 })
 
-t('Debug has long async stack trace', async() => {
-  const sql = postgres({ ...options, debug: true })
-
-  const inlines = typeof Bun !== 'undefined'
+t('Error has the async stack of the functions awaiting it', async() => {
+  const sql = postgres({ ...options })
   return [
-    inlines ? 'true' : 'watyo',
-    await yo().catch(x => inlines ? String(x.stack.includes('errors.js')) : x.stack.match(/wat|yo/g).join(''))
+    'watyo',
+    await yo().catch(x => x.stack.match(/wat|yo/g).join(''))
   ]
 
-  function yo() {
-    return wat()
+  async function yo() {
+    return await wat()
   }
 
-  function wat() {
-    return sql`error`
+  async function wat() {
+    return await sql`error`
+  }
+})
+
+t('Error in a cursor loop has the async stack of the loop', async() => {
+  const sql = postgres({ ...options })
+  return [
+    'loopy',
+    await loopy().catch(x => x.stack.match(/loopy/g).join(''))
+  ]
+
+  async function loopy() {
+    for await (const [x] of sql`select 1 / (2 - i) as x from generate_series(1, 3) i`.cursor())
+      x
   }
 })
 

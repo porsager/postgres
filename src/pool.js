@@ -489,7 +489,7 @@ export function Pool(options, types) {
     return text => new Promise((resolve, reject) => {
       const q = new Query([text], [], Object.assign(() => {}, { options }), { simple: true })
       q.executed = true
-      q.then(resolve, reject)
+      q.watch(resolve, reject)
       bound(c, q)
       c.simple(q, text)
     })
@@ -500,7 +500,7 @@ export function Pool(options, types) {
       return
 
     const timer = setTimeout(() => q.settled || c.cancel(q).catch(noop), options.query_timeout * 1000)
-    q.then(() => clearTimeout(timer), () => clearTimeout(timer))
+    q.watch(() => clearTimeout(timer), () => clearTimeout(timer))
   }
 
   function retype() {
@@ -524,7 +524,7 @@ export function Pool(options, types) {
     types.load(text => new Promise((resolve, reject) => {
       const q = new Query([text], [], Object.assign(() => {}, { options }), { simple: true })
       q.executed = true
-      q.then(resolve, reject)
+      q.watch(resolve, reject)
       types.named || (c.typing = q)
       bound(c, q)
       c.simple(q, text)
@@ -722,7 +722,7 @@ export function Pool(options, types) {
 
         chain = chain.then(() => new Promise(resolve => {
           q.onwrite = resolve
-          q.then(resolve, resolve)
+          q.watch(resolve, resolve)
           query(q, x)
         }))
       },

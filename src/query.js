@@ -1,13 +1,19 @@
 import util from 'util'
 import { build, isQuery, Join, joinStrings } from './build.js'
-import { ours, Errors, queryError } from './errors.js'
+import { Errors, queryError } from './errors.js'
 import { channels, active, start, finish, now, userName } from './diagnostics.js'
 import { statement } from './result.js'
 
-const origins = new WeakMap()
-    , noop = () => {}
+const noop = () => {}
 
 export const CLOSE = {}
+
+export async function chained(error) {
+  await null
+  await null
+  error instanceof Error && Error.captureStackTrace(error, chained)
+  throw error
+}
 
 export class Query extends Promise {
   constructor(strings, args, handler, options = {}) {
@@ -56,8 +62,6 @@ export class Query extends Promise {
     this.cancelled = undefined
     this.aborted = undefined
 
-    this.originError = handler.debug ? new Error() : null
-    this.tagged && !handler.debug && !origins.has(strings) && origins.set(strings, located())
   }
 
   static get [Symbol.species]() {
@@ -89,12 +93,6 @@ export class Query extends Promise {
     this.settled = true
     this.trace && traced(this, x)
     this.fail(x)
-  }
-
-  get origin() {
-    return this.originError
-      ? this.originError.stack
-      : this.tagged && origins.get(this.strings) || ''
   }
 
   get statement() {
@@ -187,7 +185,7 @@ export class Query extends Promise {
           if (error) {
             const x = error
             error = null
-            return Promise.reject(x)
+            return chained(x)
           }
 
           if (this.executed && !this.active)
@@ -205,7 +203,7 @@ export class Query extends Promise {
             this.reject = x => (this.active = false, this.settled = true, this.trace && traced(this, x), waiting ? reject(x) : error = x)
           })
           this.execute()
-          return promise
+          return promise.then(undefined, chained)
         },
         return() {
           prev && prev(CLOSE)
@@ -266,6 +264,11 @@ export class Query extends Promise {
   }
 
   then(fulfilled, rejected) {
+    this.handle()
+    return super.then(fulfilled, error => chained(error).then(fulfilled, rejected))
+  }
+
+  watch(fulfilled, rejected) {
     this.handle()
     return super.then(fulfilled, rejected)
   }
@@ -335,21 +338,3 @@ function traced(q, error, result) {
   finish(channels.query, x, error, result)
 }
 
-function located() {
-  const limit = Error.stackTraceLimit
-  Error.stackTraceLimit = 8
-  try {
-    return trim(String(new Error().stack))
-  } catch (error) {
-    return ''
-  } finally {
-    Error.stackTraceLimit = limit
-  }
-}
-
-function trim(stack) {
-  const lines = stack.split('\n')
-      , i = lines.findIndex((x, i) => i > 0 && !ours(x))
-
-  return i === -1 ? stack : lines.slice(0, i + 1).join('\n')
-}

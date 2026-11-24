@@ -16,7 +16,7 @@ import {
 } from './types.js'
 
 import { Identifier, Builder, escapeIdentifier } from './build.js'
-import { Query, CLOSE } from './query.js'
+import { Query, CLOSE, chained } from './query.js'
 import { Pool } from './pool.js'
 import { Errors, PostgresError } from './errors.js'
 import Subscribe from './subscribe.js'
@@ -188,7 +188,7 @@ function Postgres(a, b) {
       Symbol.dispose && (reserved[Symbol.dispose] = reserved.release)
       Symbol.asyncDispose && (reserved[Symbol.asyncDispose] = async() => reserved.release())
       return reserved
-    }), handle)
+    }, chained), handle)
   }
 
   function cancellable(promise, handle) {
@@ -237,7 +237,7 @@ function Postgres(a, b) {
   }
 
   async function transaction(mode, fn, context, handle) {
-    const lease = await pool.lease('transaction', handle)
+    const lease = await pool.lease('transaction', handle).catch(chained)
 
     let savepoints = 0
       , prepare = null
@@ -250,9 +250,10 @@ function Postgres(a, b) {
 
     try {
       await control(lease, 'begin ' + mode.replace(/[^a-z ]/ig, ''))
-      const done = scope(fn)
-      done.catch(() => {})
-      return await Promise.race([done, lease.closed])
+      return await new Promise((resolve, reject) => {
+        scope(fn).then(resolve, reject)
+        lease.closed.then(null, reject)
+      })
     } finally {
       lease.release()
     }
@@ -274,7 +275,7 @@ function Postgres(a, b) {
               return q.reject(after || (after = rolledBack()))
             if (over())
               return q.reject(Errors.generic('UNSAFE_TRANSACTION', 'The transaction has ended'))
-            q.catch(e => uncaught || (uncaught = e))
+            q.watch(null, e => uncaught || (uncaught = e))
             lease.send(q)
           }, { cancel: pool.cancel }))
 

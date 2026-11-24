@@ -1807,7 +1807,7 @@ dc.subscribe('postgres:pool', x => {
 
 Errors are all thrown to related queries and never globally. Errors coming from database itself are always in the [native Postgres format](https://www.postgresql.org/docs/current/errcodes-appendix.html), and the same goes for any [Node.js errors](https://nodejs.org/api/errors.html#errors_common_system_errors) eg. coming from the underlying connection.
 
-The stack of a query error leads to the line in your code that made the query, not into Postgres.js, even when the error comes back long after it was sent.
+The stack of a query error is the async stack of your code that awaited the query, from that `await` up through each async function above it, not into Postgres.js, even when the error comes back long after it was sent. Nothing is captured for queries that succeed.
 
 Query errors will also contain the `query` string and the `parameters`. These are not enumerable to avoid accidentally leaking confidential information in logs. To log these it is required to specifically access `error.query` and `error.parameters`, or set `debug: true` in options.
 

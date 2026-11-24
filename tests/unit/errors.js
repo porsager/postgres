@@ -51,6 +51,20 @@ t('Connection error without a stack rejects queued queries with the calling line
   ]
 })
 
+t('Reserve connection error stack includes the calling line', async() => {
+  const sql = offline()
+  const e = await sql.reserve().catch(x => x)
+  await sql.end()
+  return [true, e.stack.includes(here)]
+})
+
+t('Begin connection error stack includes the calling line', async() => {
+  const sql = offline()
+  const e = await sql.begin(tx => tx`select 1`).catch(x => x)
+  await sql.end()
+  return [true, e.stack.includes(here)]
+})
+
 t('Undefined value error stack includes the calling line', async() => {
   const sql = offline()
   const e = await sql`select ${ undefined }`.catch(x => x)
