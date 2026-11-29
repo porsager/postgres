@@ -4,7 +4,8 @@ import tls from 'tls'
 const noop = () => {}
     , agent = globalThis.navigator && globalThis.navigator.userAgent || ''
     , workers = agent.startsWith('Cloudflare-Workers')
-    , onreadSafe = !agent || agent.startsWith('Node.js') || agent.startsWith('Bun') || agent.startsWith('Deno')
+    , deno = /^Deno\/(\d+)\.(\d+)/.exec(agent || '')
+    , onreadSafe = !agent || agent.startsWith('Node.js') || agent.startsWith('Bun') || !!deno && deno[1] * 1000 + +deno[2] >= 2008
     , node = !agent || agent.startsWith('Node.js')
     , contexts = new WeakMap()
 
