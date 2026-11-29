@@ -272,7 +272,6 @@ function valuesBuilder(first, columns, o) {
   ).join(',')
 }
 
-// A Date, a Buffer or a typed parameter is a single value, not a row
 function isRow(x) {
   return x !== null && typeof x === 'object' && !isFragment(x)
     && !(x instanceof Date || x instanceof Uint8Array || x instanceof Parameter)

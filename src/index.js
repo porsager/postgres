@@ -708,7 +708,6 @@ function decode(x) {
   }
 }
 
-// A comma separated port list, as libpq takes in port and PGPORT, gives one port per host
 function ports(port, targets, given) {
   if (Array.isArray(port))
     return port
