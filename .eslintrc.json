@@ -5,7 +5,7 @@
     "node": true
   },
   "overrides": [
-    { "files": ["tests/**"], "rules": { "no-console": "off", "no-throw-literal": "off" } }
+    { "files": ["tests/**"], "globals": { "Temporal": "readonly" }, "rules": { "no-console": "off", "no-throw-literal": "off" } }
   ],
   "parserOptions": {
     "ecmaVersion": 2022,

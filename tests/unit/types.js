@@ -135,6 +135,48 @@ t('Infer types with the v3 rules, and arrays as their array type', async() => [
   ].map(types.infer).join()
 ])
 
+const temporal = typeof Temporal === 'object' && process.versions.node.split('.')[0] > 18
+
+temporal && t('Serialize Temporal values by their type, without annotations', async() => {
+  const shaped = Types({ infer: false })
+  const xs = [
+    [1184, Temporal.Instant.from('2026-11-29T19:35:12.345678Z')],
+    [1184, Temporal.ZonedDateTime.from('2026-11-29T20:35:12+01:00[+01:00][u-ca=japanese]')],
+    [1114, Temporal.PlainDateTime.from('2026-11-29T19:35:12.345678[u-ca=hebrew]')],
+    [1082, Temporal.PlainDate.from('2026-11-29').withCalendar('hebrew')],
+    [1083, Temporal.PlainTime.from('19:35:12.345678')],
+    [1186, Temporal.Duration.from('P1Y2M3W4DT5H6M7.5S')],
+    [1186, Temporal.Duration.from('-P1Y2M3W4DT5H6M7.5S')],
+    [25, Temporal.PlainDate.from('2026-11-29')]
+  ]
+  return [
+    [
+      '2026-11-29T19:35:12.345678Z', '2026-11-29T20:35:12+01:00', '2026-11-29T19:35:12.345678', '2026-11-29',
+      '19:35:12.345678', 'P1Y2M3W4DT5H6M7.5S', 'P-1Y-2M-3W-4DT-5H-6M-7.5S', '2026-11-29'
+    ].join().repeat(2),
+    xs.map(([oid, x]) => serialize(oid, x)).join() + xs.map(([oid, x]) => shaped.serializer(oid)(x)).join()
+  ]
+})
+
+temporal && t('Serialize Temporal years before 1 as BC and after 9999 without a sign', async() => [
+  '0044-03-15T12:30:00Z BC,0001-03-15 BC,10000-03-15T12:30:00,{"0001-03-15 BC","2026-03-15"}',
+  [
+    serialize(1184, Temporal.Instant.from('-000043-03-15T12:30:00Z')),
+    serialize(1082, Temporal.PlainDate.from('0000-03-15')),
+    serialize(1114, Temporal.PlainDateTime.from('+010000-03-15T12:30')),
+    serialize(1182, [Temporal.PlainDate.from('0000-03-15'), Temporal.PlainDate.from('2026-03-15')])
+  ].join()
+])
+
+temporal && t('Infer Temporal values as their date and time types', async() => [
+  '1184,1184,1114,1082,1083,1186,1185,0',
+  [
+    Temporal.Instant.from('2026-11-29T19:35:12Z'), Temporal.ZonedDateTime.from('2026-11-29T20:35:12+01:00[+01:00]'),
+    Temporal.PlainDateTime.from('2026-11-29T19:35:12'), Temporal.PlainDate.from('2026-11-29'), Temporal.PlainTime.from('19:35:12'),
+    Temporal.Duration.from('PT1H'), [Temporal.Instant.from('2026-11-29T19:35:12Z')], Temporal.PlainYearMonth.from('2026-11')
+  ].map(types.infer).join()
+])
+
 t('Parse built-in arrays without a fetch', async() => [
   [
     '[number:1,number:2]', '[string:a,string:b c]', '[boolean:true,boolean:false]', '[string:1,string:2]',

@@ -3,8 +3,17 @@ import { Errors } from './errors.js'
 const number = x => +x
     , bool = x => x === 't'
     , json = x => JSON.parse(x)
-    , string = x => x instanceof Date ? serializeDate(x) : Array.isArray(x) ? serializeArray(x, string) : literal(x) ? JSON.stringify(x) : '' + x
+    , string = x => x instanceof Date ? serializeDate(x) : Array.isArray(x) ? serializeArray(x, string) : literal(x) ? JSON.stringify(x) : temporal(x) ? serializeTemporal(x) : '' + x
     , literal = x => x !== null && typeof x === 'object' && (Object.getPrototypeOf(x) === Object.prototype || Object.getPrototypeOf(x) === null)
+
+const temporals = new Map([
+  ['Temporal.Instant', [1184, x => years(x.toString())]],
+  ['Temporal.ZonedDateTime', [1184, x => years(x.toString({ timeZoneName: 'never', calendarName: 'never' }))]],
+  ['Temporal.PlainDateTime', [1114, x => years(x.toString({ calendarName: 'never' }))]],
+  ['Temporal.PlainDate', [1082, x => years(x.toString({ calendarName: 'never' }))]],
+  ['Temporal.PlainTime', [1083, x => x.toString()]],
+  ['Temporal.Duration', [1186, x => x.sign < 0 ? x.negated().toString().replace(/[\d.]+/g, '-$&') : x.toString()]]
+])
 
 const arrays = {
   16: 1000, 17: 1001, 18: 1002, 19: 1003, 20: 1016, 21: 1005, 22: 1006, 23: 1007, 24: 1008,
@@ -344,6 +353,7 @@ export function infer(x) {
     x instanceof Parameter ? x.type :
     x instanceof Date ? 1184 :
     x instanceof Uint8Array ? 17 :
+    temporal(x) ? temporals.get(x[Symbol.toStringTag])[0] :
     (x === true || x === false) ? 16 :
     typeof x === 'bigint' ? 20 :
     Array.isArray(x) ? arrays[infer(x[0])] || 0 :
@@ -400,12 +410,31 @@ function serializeDate(x) {
   if (x === Infinity || x === -Infinity)
     return x === Infinity ? 'infinity' : '-infinity'
 
+  if (temporal(x))
+    return serializeTemporal(x)
+
   const date = x instanceof Date ? x : new Date(x)
       , iso = date.toISOString()
       , year = date.getUTCFullYear()
 
   return year > 0 && year < 10000 ? iso
     : String(year > 0 ? year : 1 - year).padStart(4, '0') + iso.slice(-20) + (year > 0 ? '' : ' BC')
+}
+
+function temporal(x) {
+  return x !== null && typeof x === 'object' && temporals.has(x[Symbol.toStringTag])
+}
+
+function serializeTemporal(x) {
+  return temporals.get(x[Symbol.toStringTag])[1](x)
+}
+
+function years(iso) {
+  const end = iso.indexOf('-', 1)
+      , year = +iso.slice(0, end)
+
+  return year > 0 && year < 10000 ? iso
+    : String(year > 0 ? year : 1 - year).padStart(4, '0') + iso.slice(end) + (year > 0 ? '' : ' BC')
 }
 
 const timestamp = /^(\d{4,})-(\d\d)-(\d\d)(?: (\d\d):(\d\d):(\d\d)(?:\.(\d+))?)?(?:([+-])(\d\d)(?::(\d\d))?(?::(\d\d))?)?( BC)?$/

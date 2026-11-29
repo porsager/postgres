@@ -183,6 +183,24 @@ await sql`select ${ flag }::bool as flag`
 
 `infer: true` types values from JavaScript instead, as v3 did: a `Date` as `timestamptz`, a `Buffer` or `Uint8Array` as `bytea`, a boolean as `boolean`, a `bigint` as `int8`, and an array by its first element. See [Upgrading from v3](#upgrading-from-v3) for what that changes.
 
+Temporal values are written as their own types: an `Instant` or `ZonedDateTime` as `timestamptz`, a `PlainDateTime` as `timestamp`, a `PlainDate` as `date`, a `PlainTime` as `time` and a `Duration` as `interval`, without the time zone and calendar annotations PostgreSQL can't read. `infer: true` types them the same way. Results are still `Date`s; to read them as Temporal, give parsers for the types:
+
+```js
+const sql = postgres({
+  types: {
+    instant: { from: [1184], parse: x => Temporal.Instant.from(x) },
+    plainDateTime: { from: [1114], parse: x => Temporal.PlainDateTime.from(x) },
+    plainDate: { from: [1082], parse: x => Temporal.PlainDate.from(x) }
+  }
+})
+
+await sql`insert into posts (created_at) values (${ Temporal.Now.instant() })`
+const [post] = await sql`select created_at from posts`
+// post.created_at is a Temporal.Instant
+```
+
+`infinity` and `-infinity` aren't valid Temporal values, so check for them in `parse` if you store them.
+
 ### Dynamic column selection
 
 ```js

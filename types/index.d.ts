@@ -302,7 +302,7 @@ declare namespace postgres {
     /**
      * false leaves every parameter to the server, as libpq does, and writes each value for the type it
      * asks for. true types parameters from their values as v3 did: a Date as timestamptz, a Uint8Array as
-     * bytea, a boolean, a bigint as int8 and an array by its first element.
+     * bytea, a boolean, a bigint as int8, Temporal values as their own types and an array by its first element.
      * @default false
      */
     infer?: boolean | undefined

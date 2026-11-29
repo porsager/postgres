@@ -58,6 +58,46 @@ t('infer: false leaves untyped parameters to the server, so they come back as te
   return ['string string', typeof x.a + ' ' + typeof x.b, await sql.end()]
 })
 
+const temporal = typeof Temporal === 'object' && process.versions.node.split('.')[0] > 18
+
+temporal && t('Temporal values are written as their date and time types', async() => {
+  const xs = [
+    ['timestamptz', Temporal.Instant.from('2026-11-29T19:35:12.345678Z'), '2026-11-29 19:35:12.345678+00'],
+    ['timestamptz', Temporal.ZonedDateTime.from('2026-11-29T20:35:12+01:00[+01:00][u-ca=japanese]'), '2026-11-29 19:35:12+00'],
+    ['timestamp', Temporal.PlainDateTime.from('2026-11-29T19:35:12.345678'), '2026-11-29 19:35:12.345678'],
+    ['date', Temporal.PlainDate.from('2026-11-29').withCalendar('hebrew'), '2026-11-29'],
+    ['date', Temporal.PlainDate.from('0000-03-15'), '0001-03-15 BC'],
+    ['date', Temporal.PlainDate.from('+010000-03-15'), '10000-03-15'],
+    ['time', Temporal.PlainTime.from('19:35:12.345678'), '19:35:12.345678'],
+    ['interval', Temporal.Duration.from('P1Y2M3W4DT5H6M7.5S'), '1 year 2 mons 25 days 05:06:07.5'],
+    ['interval', Temporal.Duration.from('-P1Y2M3W4DT5H6M7.5S'), '-1 years -2 mons -25 days -05:06:07.5']
+  ]
+  const got = await sql.begin(async sql => {
+    await sql`set local timezone = 'UTC'`
+    return Promise.all(xs.map(async([type, x]) => {
+      const [row] = await sql`select ${ x }::${ sql.unsafe(type) }::text as x, ${ [x, x] }::${ sql.unsafe(type) }[]::text[] as xs`
+      return [row.x, ...row.xs].join()
+    }))
+  })
+  return [xs.map(([, , x]) => [x, x, x].join()).join('|'), got.join('|')]
+})
+
+temporal && t('infer: true types Temporal values without a cast', async() => {
+  const sql = postgres({ ...options, infer: true })
+  const [x] = await sql`
+    select
+      pg_typeof(${ Temporal.Instant.from('2026-11-29T19:35:12Z') })::text as a,
+      pg_typeof(${ Temporal.PlainDateTime.from('2026-11-29T19:35:12') })::text as b,
+      pg_typeof(${ Temporal.PlainDate.from('2026-11-29') })::text as c,
+      pg_typeof(${ Temporal.Duration.from('PT1H') })::text as d
+  `
+  return [
+    'timestamp with time zone,timestamp without time zone,date,interval',
+    [x.a, x.b, x.c, x.d].join(),
+    await sql.end()
+  ]
+})
+
 t('Json', async() => {
   const x = (await sql`select ${ sql.json({ a: 'hello', b: 42 }) } as x`)[0].x
   return ['hello,42', [x.a, x.b].join()]

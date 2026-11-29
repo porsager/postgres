@@ -16,9 +16,9 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node tests/unit && node tests/index.js && node tests/simulate.js",
-    "test:unit": "node tests/unit",
-    "test:integration": "node tests/index.js",
+    "test": "node --harmony-temporal tests/unit && node --harmony-temporal tests/index.js && node tests/simulate.js",
+    "test:unit": "node --harmony-temporal tests/unit",
+    "test:integration": "node --harmony-temporal tests/index.js",
     "test:simulate": "node tests/simulate.js",
     "coverage": "node tests/coverage.js",
     "test:types": "cd types && npm install && npm test",
