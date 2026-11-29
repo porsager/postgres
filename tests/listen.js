@@ -204,6 +204,78 @@ t('unlisten while the server refuses connections resolves', { timeout: 20 }, asy
   return ['resolved', result]
 })
 
+t('unlisten while the server answers connections with an error resolves and stops retrying', { timeout: 20 }, async() => {
+  const sockets = new Set()
+      , retries = new Set()
+  let server = net.createServer(client => {
+    const upstream = net.connect(options.port || 5432, options.host || 'localhost')
+    sockets.add(client).add(upstream)
+    client.pipe(upstream).pipe(client)
+    const drop = () => (client.destroy(), upstream.destroy())
+    client.on('error', drop).on('close', drop)
+    upstream.on('error', drop).on('close', drop)
+  })
+  const port = await new Promise(r => server.listen(0, 'localhost', () => r(server.address().port)))
+  const timers = {
+    setImmediate,
+    clearImmediate,
+    now: () => performance.now(),
+    setTimeout: (fn, ms) => {
+      const x = setTimeout(() => (retries.delete(x), fn()), ms)
+      ms === 30000 && retries.add(x)
+      return x
+    },
+    clearTimeout: x => (retries.delete(x), clearTimeout(x))
+  }
+  const sql = postgres({ ...options, host: 'localhost', port, backoff: () => 30, timers })
+
+  const { unlisten } = await sql.listen('starting', () => {})
+  sockets.forEach(x => x.destroy())
+  await new Promise(r => server.close(r))
+  const fields = ['SFATAL', 'VFATAL', 'C57P03', 'Mthe database system is starting up'].map(x => x + '\0').join('') + '\0'
+      , error = Buffer.concat([Buffer.from('E'), Buffer.alloc(4), Buffer.from(fields)])
+  error.writeInt32BE(error.length - 1, 1)
+  server = net.createServer(client => client.on('data', x =>
+    x.length === 8 && x.readInt32BE(4) === 80877103 ? client.write('N') : client.end(error)
+  ))
+  await new Promise(r => server.listen(port, 'localhost', r))
+  await until(() => retries.size === 1)
+  const result = await unlisten().then(() => 'resolved', error => error.code)
+  await sql.end({ timeout: 0 })
+  server.close()
+  return ['resolved 0', result + ' ' + retries.size]
+})
+
+t('unlisten while the listener reconnects unlistens once the listen is back', { timeout: 20 }, async() => {
+  const sockets = new Set()
+  let sent = ''
+    , slow = false
+  const server = net.createServer(client => {
+    const upstream = net.connect(options.port || 5432, options.host || 'localhost')
+    sockets.add(client).add(upstream)
+    setTimeout(() => {
+      client.on('data', x => sent += x.toString('latin1'))
+      client.pipe(upstream).pipe(client)
+    }, slow ? 300 : 0)
+    const drop = () => (client.destroy(), upstream.destroy())
+    client.on('error', drop).on('close', drop)
+    upstream.on('error', drop).on('close', drop)
+  })
+  const port = await new Promise(r => server.listen(0, 'localhost', () => r(server.address().port)))
+  const sql = postgres({ ...options, host: 'localhost', port, backoff: () => 0.1 })
+
+  const { unlisten } = await sql.listen('rejoining', () => {})
+  slow = true
+  sockets.forEach(x => x.destroy())
+  await delay(100)
+  await unlisten()
+  await until(() => sent.includes('unlisten "rejoining"'))
+  await sql.end({ timeout: 0 })
+  server.close()
+  const unlistens = sent.split('unlisten "rejoining"').length - 1
+  return ['2 1', (sent.split('listen "rejoining"').length - 1 - unlistens) + ' ' + unlistens]
+})
+
 t('listen result reports correct connection state after reconnection', async() => {
   const sql = postgres(options)
       , xs = []

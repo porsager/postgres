@@ -382,6 +382,7 @@ function Listen(options) {
   let sql = null
     , closing = null
     , alive = null
+    , open = false
 
   return {
     listen,
@@ -403,6 +404,7 @@ function Listen(options) {
       fetch_types: false,
       no_subscribe: true,
       onclose() {
+        open = false
         if (closing)
           return
 
@@ -418,6 +420,10 @@ function Listen(options) {
     channel.timer = null
     channel.result = start(name)
     channel.result.then(result => {
+      open = true
+      if (!channels.has(name))
+        return sql`unlisten ${ sql.identifier(name) }`.catch(() => {})
+
       Object.assign(channel.state, result.state)
       channel.listeners.forEach(l => l.onlisten && l.onlisten())
     }, () => {
@@ -460,6 +466,7 @@ function Listen(options) {
       channels.size || release()
       throw error
     }
+    open = true
     Object.assign(channel.state, result.state)
     listener.onlisten && listener.onlisten()
 
@@ -469,17 +476,17 @@ function Listen(options) {
       if (!channel.listeners.delete(listener) || channel.listeners.size)
         return
 
-      channels.get(name) === channel && channels.delete(name)
+      if (channels.get(name) === channel) {
+        channels.delete(name)
+        channel.timer && options.timers.clearTimeout(channel.timer)
+      }
       channels.size || release()
       const x = sql
 
-      if (closing || !x)
+      if (closing || !x || !open)
         return
 
-      await x`unlisten ${ x.identifier(name) }`.catch(e => {
-        if (e instanceof PostgresError)
-          throw e
-      })
+      await x`unlisten ${ x.identifier(name) }`.catch(() => {})
     }
   }
 }

@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- **`unlisten()` resolves while the server can't be reached or refuses connections** (#1359). It sent `UNLISTEN` even when the listening connection was gone, so it waited for a new connection, as long as the reconnect backoff, and then rejected with that connection's error: `ECONNREFUSED`, `CONNECT_TIMEOUT`, or one the server sent, such as `57P03` while it starts up. A lost connection already ended its `LISTEN`, so `unlisten()` now only drops the channel then, and a `LISTEN` that was being sent again on reconnect is followed by an `UNLISTEN` once it's back. The channel's retry timer is cleared too, so it no longer kept the process alive for up to 20 seconds after the last `unlisten()`.
 - **A connection lost during the type load retries it** (#1351, #1352). A terminated backend (`57P01`) or a connection exception (class `08`) counted as the server's answer, so the pool marked types loaded with none read, and arrays of custom types came back as text for the rest of its life.
 - **A failed sign-in keeps its own error** (#1349, #1353). On Cloudflare Workers closing the socket settled the attempt first, so `CHANNEL_BINDING_REQUIRED` or a protocol error came back as `CONNECTION_CLOSED`.
 - **`sql.array()` is a type error** (#1354, #1355). It was declared as returning `never`, which TypeScript accepts as any value, so code from 3.x compiled and then threw `ARRAY_REMOVED`.
