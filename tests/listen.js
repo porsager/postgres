@@ -182,6 +182,28 @@ t('listen keeps retrying while a restarting server refuses connections', { timeo
   return ['2 a', result]
 })
 
+t('unlisten while the server refuses connections resolves', { timeout: 20 }, async() => {
+  const sockets = new Set()
+  const server = net.createServer(client => {
+    const upstream = net.connect(options.port || 5432, options.host || 'localhost')
+    sockets.add(client).add(upstream)
+    client.pipe(upstream).pipe(client)
+    const drop = () => (client.destroy(), upstream.destroy())
+    client.on('error', drop).on('close', drop)
+    upstream.on('error', drop).on('close', drop)
+  })
+  const port = await new Promise(r => server.listen(0, 'localhost', () => r(server.address().port)))
+  const sql = postgres({ ...options, host: 'localhost', port, backoff: () => 0.1 })
+
+  const { unlisten } = await sql.listen('refused', () => {})
+  sockets.forEach(x => x.destroy())
+  await new Promise(r => server.close(r))
+  await delay(400)
+  const result = await unlisten().then(() => 'resolved', error => error.code)
+  await sql.end({ timeout: 0 })
+  return ['resolved', result]
+})
+
 t('listen result reports correct connection state after reconnection', async() => {
   const sql = postgres(options)
       , xs = []
