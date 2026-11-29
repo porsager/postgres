@@ -289,6 +289,19 @@ t('Date before year 100', async() => {
   return ['0050-06-15T12:30:00.000Z', x.toISOString(), await sql.end()]
 })
 
+t('Dates before year 1 and after year 9999 round-trip', async() => {
+  const sql = postgres({ ...options, connection: { TimeZone: 'UTC' } })
+      , bc = new Date(Date.UTC(2000, 2, 15, 12, 30))
+      , far = new Date(Date.UTC(10000, 0, 1, 12))
+  bc.setUTCFullYear(-43)
+  const [{ x, y, z }] = await sql`select ${ bc }::timestamptz as x, ${ far }::timestamptz as y, ${ bc }::timestamptz::text as z`
+  return [
+    bc.toISOString() + far.toISOString() + '0044-03-15 12:30:00+00 BC',
+    x.toISOString() + y.toISOString() + z,
+    await sql.end()
+  ]
+})
+
 t('Date with an offset in seconds', async() => {
   const sql = postgres({ ...options, connection: { TimeZone: 'Europe/Copenhagen' } })
   const [{ x, y }] = await sql`

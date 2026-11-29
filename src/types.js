@@ -395,9 +395,15 @@ export function serializeArray(xs, serialize = string, delimiter = ',', undefine
 }
 
 function serializeDate(x) {
-  return x === Infinity ? 'infinity'
-    : x === -Infinity ? '-infinity'
-    : (x instanceof Date ? x : new Date(x)).toISOString()
+  if (x === Infinity || x === -Infinity)
+    return x === Infinity ? 'infinity' : '-infinity'
+
+  const date = x instanceof Date ? x : new Date(x)
+      , iso = date.toISOString()
+      , year = date.getUTCFullYear()
+
+  return year > 0 && year < 10000 ? iso
+    : String(year > 0 ? year : 1 - year).padStart(4, '0') + iso.slice(-20) + (year > 0 ? '' : ' BC')
 }
 
 const timestamp = /^(\d{4,})-(\d\d)-(\d\d)(?: (\d\d):(\d\d):(\d\d)(?:\.(\d+))?)?(?:([+-])(\d\d)(?::(\d\d))?(?::(\d\d))?)?( BC)?$/
