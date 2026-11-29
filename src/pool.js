@@ -478,7 +478,6 @@ export function Pool(options, types) {
     })
   }
 
-  // A connection exception (08) or a shutdown (57P) is a failed attempt, not the server's answer about types
   function answered(error) {
     return error instanceof PostgresError && !/^(08|57P)/.test(error.code)
   }

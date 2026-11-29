@@ -181,9 +181,6 @@ function attempt(options, host, port, signal) {
             return socket.write(p.Query('show transaction_read_only; select pg_catalog.pg_is_in_recovery()'))
           }
 
-          // Hold what arrives until the connection takes the socket over,
-          // instead of pausing it: node:tls in Deno 2.1 corrupts what it
-          // reads after a pause and resume (#1346).
           const later = []
           frames.pause()
           socket.ondata = x => later.push(Buffer.from(x))
