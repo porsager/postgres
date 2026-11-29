@@ -261,6 +261,13 @@ declare namespace postgres {
      */
     channel_binding?: 'disable' | 'prefer' | 'require' | undefined
 
+    /**
+     * The authentication methods the server may ask for, as libpq's require_auth: a comma separated list of
+     * password, md5, gss, sspi, scram-sha-256 and none, or the same each with ! to allow all but those.
+     * Any other request ends the connection with AUTH_METHOD_REFUSED before anything is sent.
+     */
+    require_auth?: string | undefined
+
     /** Most connections at a time @default 10 */
     max?: number | undefined
     /** Connections kept open once the pool is used, even when idle @default 0 */
@@ -394,6 +401,7 @@ declare namespace postgres {
     ssl: SSL
     sslnegotiation: 'postgres' | 'direct' | null
     channel_binding: 'disable' | 'prefer' | 'require'
+    require_auth: string | null
     max: number
     min: number
     max_pipeline: number

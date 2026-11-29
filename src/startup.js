@@ -125,7 +125,7 @@ function attempt(options, host, port, signal) {
     function startup(user, database) {
       return new Promise((resolve, reject) => {
         const stored = () => pgpass(options.passfile, options.path ? 'localhost' : host, port, database, user) || ''
-            , auth = Auth({ user, pass: options.pass || stored, binding: options.channel_binding, socket })
+            , auth = Auth({ user, pass: options.pass || stored, binding: options.channel_binding, require: options.require_auth, socket })
             , parameters = {}
             , backend = { pid: null, secret: null }
             , frames = p.Frames(frame, false, reject)
@@ -263,8 +263,28 @@ function cancel(options, host, port, { pid, secret }) {
 
 const salted = new Map()
 
-function Auth({ user, pass, binding = 'prefer', socket }) {
+const methods = { 3: 'password', 5: 'md5', 7: 'gss', 9: 'sspi', 10: 'scram-sha-256' }
+    , requested = {
+      none: 'server did not complete authentication',
+      password: 'server requested a cleartext password',
+      md5: 'server requested a hashed password',
+      gss: 'server requested GSSAPI authentication',
+      sspi: 'server requested SSPI authentication',
+      'scram-sha-256': 'server requested SASL authentication'
+    }
+
+function refuse(require, method) {
+  const list = require.split(',').map(x => x.trim())
+      , negated = list[0][0] === '!'
+      , listed = list.includes(negated ? '!' + method : method)
+
+  if (negated === listed)
+    throw Errors.generic('AUTH_METHOD_REFUSED', 'authentication method requirement "' + require + '" failed: ' + requested[method])
+}
+
+function Auth({ user, pass, binding = 'prefer', require = null, socket }) {
   let nonce
+    , used = null
     , signature
     , verified = true
     , bound = false
@@ -275,6 +295,11 @@ function Auth({ user, pass, binding = 'prefer', socket }) {
 
   async function respond(x) {
     const type = x.readInt32BE(5)
+        , method = type === 0 ? used === null && 'none' : methods[type]
+
+    require && method && refuse(require, method)
+    method && method !== 'none' && (used = method)
+
     if ((type === 3 || type === 5) && binding === 'require')
       throw unbound('the server asked for ' + (type === 3 ? 'a cleartext' : 'an MD5') + ' password')
 

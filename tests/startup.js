@@ -319,6 +319,38 @@ t('A message with an invalid length after startup rejects the query and closes t
   return [true, /PROTOCOL_ERROR/.test(error)]
 })
 
+t('require_auth: scram-sha-256 signs in with SCRAM, and refuses MD5 and trust', async() => [
+  'I|AUTH_METHOD_REFUSED: authentication method requirement "scram-sha-256" failed: server requested a hashed password|AUTH_METHOD_REFUSED: authentication method requirement "scram-sha-256" failed: server did not complete authentication',
+  [
+    (await session({ ...login_scram, require_auth: 'scram-sha-256' })).status,
+    await session({ ...login_md5, require_auth: 'scram-sha-256' }).catch(e => e.message),
+    await session({ require_auth: 'scram-sha-256' }).catch(e => e.message)
+  ].join('|')
+])
+
+t('require_auth with ! allows all but the methods listed', async() => [
+  'I I AUTH_METHOD_REFUSED',
+  [
+    (await session({ ...login_md5, require_auth: '!password' })).status,
+    (await session({ require_auth: '!password,!md5' })).status,
+    await session({ ...login_md5, require_auth: '!md5' }).catch(e => e.code)
+  ].join(' ')
+])
+
+t('require_auth sends no password when the server asks for a method it does not allow', async() => {
+  const received = []
+      , codes = []
+  for (const kind of [3, 5]) {
+    const x = await fake((socket, type) => {
+      type === 'startup' && socket.write(message('R', Buffer.concat([int32(kind), Buffer.alloc(kind === 5 ? 4 : 0)])))
+      type === 'p' && received.push(kind)
+    })
+    codes.push(await session({ port: [x.address().port], user: 'u', pass: 'secret', require_auth: 'scram-sha-256' }).catch(e => e.code))
+    x.close()
+  }
+  return ['AUTH_METHOD_REFUSED,AUTH_METHOD_REFUSED 0', codes.join() + ' ' + received.length]
+})
+
 t('channel_binding: require sends no password when the server asks for cleartext or MD5', async() => {
   const received = []
       , codes = []

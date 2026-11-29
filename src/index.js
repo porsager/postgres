@@ -511,6 +511,7 @@ function parseOptions(a, b) {
     ssl             : false,
     sslnegotiation  : null,
     channel_binding : 'prefer',
+    require_auth    : null,
     idle_timeout    : null,
     connect_timeout : 30,
     queue_timeout   : 0,
@@ -561,6 +562,7 @@ function parseOptions(a, b) {
     types           : o.types || {},
     target_session_attrs: tsa(o, url.url, env),
     channel_binding : binding(o, url.url, env),
+    require_auth    : requireAuth(o, url.url, env),
     onnotice        : o.onnotice,
     onnotify        : o.onnotify,
     onclose         : o.onclose,
@@ -630,6 +632,21 @@ function binding(o, url, env) {
     return x
 
   throw new Error('channel_binding ' + x + ' is not supported')
+}
+
+const authMethods = ['password', 'md5', 'gss', 'sspi', 'scram-sha-256', 'none']
+
+function requireAuth(o, url, env) {
+  const x = o.require_auth || url.searchParams.get('require_auth') || env.PGREQUIREAUTH || null
+  if (!x)
+    return null
+
+  const methods = x.split(',').map(x => x.trim())
+      , negated = methods[0][0] === '!'
+  if (methods.every(m => (m[0] === '!') === negated && authMethods.includes(negated ? m.slice(1) : m)))
+    return x
+
+  throw new Error('require_auth ' + x + ' is not supported')
 }
 
 function backoff(retries) {

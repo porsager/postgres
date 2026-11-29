@@ -164,6 +164,20 @@ t('PGSSLMODE sets ssl, and a url or an option comes first', async() => {
   return ['verify-full,require,prefer', modes.join()]
 })
 
+t('require_auth from options, the url and PGREQUIREAUTH, as libpq reads it', async() => {
+  const before = process.env.PGREQUIREAUTH
+  process.env.PGREQUIREAUTH = 'md5'
+  const read = [
+    postgres({ max: 1 }).options.require_auth,
+    postgres('postgres://u@h/db?require_auth=scram-sha-256,none', { max: 1 }).options.require_auth,
+    postgres({ max: 1, require_auth: '!password' }).options.require_auth,
+    postgres('postgres://u@h/db?require_auth=md5', { max: 1 }).options.connection.require_auth
+  ]
+  before === undefined ? delete process.env.PGREQUIREAUTH : process.env.PGREQUIREAUTH = before
+  const invalid = ['kerberos', 'md5,!password'].map(x => { try { postgres({ require_auth: x }) } catch (e) { return e.message } })
+  return ['md5|scram-sha-256,none|!password||require_auth kerberos is not supported|require_auth md5,!password is not supported', read.concat(invalid).join('|')]
+})
+
 t('channel_binding from options, the url and PGCHANNELBINDING, as libpq reads it', async() => {
   const before = process.env.PGCHANNELBINDING
   process.env.PGCHANNELBINDING = 'disable'

@@ -1268,6 +1268,7 @@ const sql = postgres('postgres://username:password@host:port/database', {
   ssl                  : false,         // true, prefer, require, verify-full, tls.connect options
   sslnegotiation       : null,          // 'direct' for TLS from the first byte (PostgreSQL 17+)
   channel_binding      : 'prefer',      // SCRAM-SHA-256-PLUS over TLS: 'disable', 'prefer' or 'require'
+  require_auth         : null,          // Authentication methods the server may ask for, as libpq's
   max                  : 10,            // Max number of connections
   min                  : 0,             // Connections kept open once the pool is used
   max_pipeline         : 100,           // Max number of queries pipelined on one connection
@@ -1383,6 +1384,14 @@ const sql = postgres('postgres://host/db?sslmode=verify-full&channel_binding=req
 ```
 
 Certificates signed with Ed25519, for which binding isn't defined, are not bound. Cloudflare Workers sockets don't expose the server certificate, so there `'prefer'` doesn't bind and `'require'` is rejected.
+
+#### Allowed authentication methods
+
+The server chooses how a client authenticates, so a server that isn't the one you meant to reach can ask for the password in the clear or as MD5 instead of SCRAM. `require_auth` works as in libpq, and can also be given in the url or as `PGREQUIREAUTH`: a comma separated list of `password`, `md5`, `gss`, `sspi`, `scram-sha-256` and `none` (no authentication at all), or the same each with `!` to allow all but those. Any other request ends the connection with `AUTH_METHOD_REFUSED` before anything is sent.
+
+```js
+const sql = postgres('postgres://host/db?require_auth=scram-sha-256')
+```
 
 
 ### Multi-host connections - High Availability (HA)
@@ -1897,6 +1906,11 @@ The server offered no SASL mechanism Postgres.js supports (SCRAM-SHA-256 or, ove
 > channel_binding is require, but the server did not offer it
 
 `channel_binding` is `'require'`, and the connection could not be bound to the server's certificate: it is not over TLS, the server did not offer SCRAM-SHA-256-PLUS, asked for a cleartext or MD5 password (which is then not sent) or authenticated without SCRAM, or the certificate could not be hashed for it.
+
+##### AUTH_METHOD_REFUSED
+> authentication method requirement "scram-sha-256" failed: server requested a cleartext password
+
+The server asked for an authentication method that `require_auth` doesn't allow, or, when it doesn't allow `none`, let the client in without asking for any. Nothing was sent in answer.
 
 ##### SSL_NOT_SUPPORTED
 > The server does not support SSL connections
