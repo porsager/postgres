@@ -110,6 +110,18 @@ t('Serialize dates as ISO, including before year 100', async() => {
   ]
 })
 
+t('Serialize dates before year 1 as BC and after year 9999 without a sign', async() => {
+  const at = year => {
+    const x = new Date(Date.UTC(2000, 2, 15, 12, 30, 0, 5))
+    x.setUTCFullYear(year)
+    return x
+  }
+  return [
+    '0044-03-15T12:30:00.005Z BC,0001-03-15T12:30:00.005Z BC,10000-03-15T12:30:00.005Z,275760-09-13T00:00:00.000Z',
+    [at(-43), at(0), at(10000), 8.64e15].map(x => serialize(1184, x)).join()
+  ]
+})
+
 t('Serialize booleans, json and bytea', async() => [
   't|f|{"a":1}|\\x00ff',
   [serialize(16, true), serialize(16, false), serialize(114, { a: 1 }), serialize(17, Buffer.from([0, 255]))].join('|')
