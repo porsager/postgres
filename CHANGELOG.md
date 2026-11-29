@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- **A TLS connection on Deno reads results larger than one socket read again** (#1346). 4.0 paused the socket when startup handed it to the connection and resumed it after. Deno's `node:tls`, at least in Deno 2.1 which Supabase Edge Functions run, corrupts what it reads after a pause and resume, so a result spanning more than one read failed with `PROTOCOL_ERROR` or hung, and a misread message length under 1 GB was allocated as a buffer of that size. Startup now holds what arrives during the handover instead of pausing, as v3 never paused there.
 - **A `Date`, `Buffer` or `sql.typed()` value in `sql([...])` is one value, not a row** (#1326). An `in` list took any object as a row, so `sql([date])` became `in (null)`, two dates a syntax error, and a `Buffer` or typed value was split into its fields, so the list matched the wrong rows without an error.
 - **`sql.subscribe()` takes the command in any case** (#1327). `'INSERT:users'` was accepted but kept as written, while events arrive as `insert`, so its callback never ran.
 - **A comma separated `port` in a url or `PGPORT` gives one port per host**, as libpq does (#1328). Each host got `NaN`. A list whose length doesn't match the hosts throws.

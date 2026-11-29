@@ -163,6 +163,21 @@ t('Startup with a throwing onnotice still connects', async() => {
   return ['I', status]
 })
 
+t('Startup keeps reading the socket and holds what arrives before the connection takes it (#1346)', async() => {
+  const late = message('A', Buffer.concat([int32(1), Buffer.from('channel\0payload\0')]))
+  const x = await fake((socket, type) => {
+    type === 'startup' && socket.write(Buffer.concat([message('R', int32(0)), ready]))
+    type === 'startup' && setTimeout(() => socket.write(late), 20)
+  })
+  const handed = await open({ ...base, port: [x.address().port] })
+  await new Promise(r => setTimeout(r, 100))
+  const paused = handed.socket.raw.isPaused()
+      , rest = handed.rest
+  handed.socket.end()
+  x.close()
+  return ['false ' + late.toString('hex'), paused + ' ' + rest.toString('hex')]
+})
+
 t('Startup destroys a TCP connection still in progress when connect_timeout passes', async() => {
   const connect = net.connect
       , sockets = []
