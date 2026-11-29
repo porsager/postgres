@@ -19,6 +19,15 @@ t('Insert and update helpers with no columns throw (#644)', async() => [
   ].map(fn => { try { fn().text } catch (e) { return e.code } }).join(' ')
 ])
 
+t('Insert helper with an empty array throws NO_COLUMNS, and keeps columns given beside it (#1341)', async() => [
+  'NO_COLUMNS NO_COLUMNS insert into x ("a") select 1',
+  [
+    () => sql`insert into x ${ sql([]) }`,
+    () => sql`insert into x ${ sql([null]) }`,
+    () => sql`insert into x ${ sql([], 'a') } select 1`
+  ].map(fn => { try { return fn().build().text } catch (e) { return e.code } }).join(' ')
+])
+
 t('Undefined values in any row of a multi row insert throw, whatever the order (#889)', async() => [
   'UNDEFINED_VALUE UNDEFINED_VALUE',
   [

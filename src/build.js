@@ -295,6 +295,9 @@ function update(first, rest, o) {
 }
 
 function insert(first, rest, o) {
+  if (Array.isArray(first) && !first.length && !rest.length)
+    empty('insert')
+
   if (Array.isArray(first) && first.every(x => typeof x === 'string'))
     return '(' + escapeIdentifiers(first.concat(rest.flat()), o) + ')'
 
