@@ -175,6 +175,41 @@ t('Frames pauses mid-chunk and resumes without a new push', async() => {
   return ['1T|1TDCZ', paused + '|' + out.join('')]
 })
 
+t('Frames refuses a message over 30000 bytes of a type the server never sends that long', async() => {
+  let error = null
+  const frames = p.Frames(() => {}, false, x => error = x)
+  frames.push(Buffer.concat([Buffer.from('S'), i32(40004)]))
+  return ['PROTOCOL_ERROR|The server sent a S message with an invalid length (40004)', error && error.code + '|' + error.message]
+})
+
+t('Frames refuses an oversized message whose length arrives split across chunks', async() => {
+  let error = null
+  const frames = p.Frames(() => {}, false, x => error = x)
+      , head = Buffer.concat([Buffer.from('C'), i32(1 << 20)])
+  frames.push(head.subarray(0, 2))
+  frames.push(head.subarray(2))
+  return ['PROTOCOL_ERROR', error && error.code]
+})
+
+t('Frames reads a ParameterDescription over 30000 bytes, as for a query with many parameters', async() => {
+  let error = null
+  const out = []
+      , frames = p.Frames((type, buffer, start, end) => out.push(String.fromCharCode(type) + (end - start)), false, x => error = x)
+  frames.push(msg('t', i16(30000), Buffer.alloc(120000)))
+  return ['t120007|null', out.join() + '|' + error]
+})
+
+t('Frames reads a DataRow over 30000 bytes', async() => {
+  let error = null
+  const out = []
+      , frames = p.Frames((type, buffer, start, end) => out.push(String.fromCharCode(type) + (end - start)), false, x => error = x)
+      , row = msg('D', i16(1), i32(40000), Buffer.alloc(40000, 120))
+  frames.push(row.subarray(0, 3))
+  frames.push(row.subarray(3, 20000))
+  frames.push(row.subarray(20000))
+  return ['D40011|null', out.join() + '|' + error]
+})
+
 const decode = (fn, x) => fn(x, 0, x.length)
 
 t('Decode ErrorResponse fields', async() => {

@@ -228,6 +228,7 @@ export function run(w, portal, name, values, rows, flushing, formats) {
 }
 
 const largest = 0x40000000
+    , long = new Set([68, 84, 116, 100, 69, 78, 65, 86])
 
 export function Frames(onframe, shared = false, onerror = null) {
   const chunks = []
@@ -301,15 +302,15 @@ export function Frames(onframe, shared = false, onerror = null) {
     }
   }
 
-  function invalid(length) {
-    if (length >= 4 && length <= largest)
+  function invalid(type, length) {
+    if (length >= 4 && (length <= 30000 || length <= largest && long.has(type)))
       return false
 
     broken = true
     chunks.length = 0
     data = part = null
     at = filled = 0
-    const error = Object.assign(new Error('The server sent a message with an invalid length (' + length + ')'), { code: 'PROTOCOL_ERROR' })
+    const error = Object.assign(new Error('The server sent a ' + String.fromCharCode(type) + ' message with an invalid length (' + length + ')'), { code: 'PROTOCOL_ERROR' })
     onerror && onerror(error)
     return true
   }
@@ -326,7 +327,7 @@ export function Frames(onframe, shared = false, onerror = null) {
       return start(5)
 
     const length = data.readInt32BE(at + 1)
-    if (invalid(length))
+    if (invalid(data[at], length))
       return
 
     const end = at + 1 + length
@@ -355,7 +356,7 @@ export function Frames(onframe, shared = false, onerror = null) {
     if (part.length === 5) {
       const head = part
           , length = head.readInt32BE(1)
-      if (invalid(length))
+      if (invalid(head[0], length))
         return
 
       part = Buffer.allocUnsafe(1 + length)
