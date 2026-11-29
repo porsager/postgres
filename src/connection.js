@@ -29,6 +29,7 @@ export function Connection(ready, options, events) {
       , defer = timers.nextTick || process.nextTick
       , { transform } = options
       , sent = []
+      , unflushed = []
       , pending = []
       , running = new Set()
       , open = new Set()
@@ -118,6 +119,7 @@ export function Connection(ready, options, events) {
 
   function flush() {
     flushing = false
+    unflushed.length && stamp()
     if (closed)
       return (out.take(), true)
 
@@ -850,7 +852,14 @@ export function Connection(ready, options, events) {
     trace.connection = connection.id
     trace.host = connection.host
     trace.port = connection.port
-    trace.sent = now()
+    unflushed.push(trace)
+  }
+
+  function stamp() {
+    const at = now()
+    for (const trace of unflushed)
+      trace.sent = at
+    unflushed.length = 0
   }
 
   function first() {

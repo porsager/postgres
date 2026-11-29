@@ -45,6 +45,26 @@ t('Tracing: a query publishes start, end, asyncStart and asyncEnd with what it r
   ]
 })
 
+t('Tracing: sent is when the query is written, not when it is accepted', async() => {
+  const sql = postgres({ ...options, max: 1 })
+      , reserved = await sql.reserve()
+  await reserved`select 1`
+  const { events, stop } = record('postgres:query')
+  let blocked = 0
+  const query = reserved.unsafe('select 1').then(x => x)
+  queueMicrotask(() => queueMicrotask(() => {
+    const until = performance.now() + 30
+    while (performance.now() < until);
+    blocked = performance.now()
+  }))
+  await query
+  stop()
+  const c = events[events.length - 1].context
+  reserved.release()
+  await sql.end()
+  return [true, blocked > 0 && c.sent >= blocked]
+})
+
 t('Tracing: parameters are only in the context with debug', async() => {
   const sql = postgres({ ...options, debug: true, max: 1 })
   const { events, stop } = record('postgres:query')
