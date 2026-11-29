@@ -1691,6 +1691,29 @@ t('An AbortSignal removes a waiting query and cancels a running one', { timeout:
   return ['57014 57014 57014 1', [await running, await waiting, before, (await sql`select 1 as x`)[0].x].join(' '), await sql.end()]
 })
 
+t('A query cancelled while its parameter types are described is not run, alone or in a transaction (#1347)', { timeout: 10 }, async() => {
+  const server = net.createServer(client => {
+    const upstream = net.connect(options.port || 5432, options.host || 'localhost')
+    client.pipe(upstream)
+    upstream.on('data', x => setTimeout(() => client.writable && client.write(x), 200))
+    const drop = () => (client.destroy(), upstream.destroy())
+    client.on('error', drop).on('close', drop)
+    upstream.on('error', drop).on('close', drop)
+  })
+  const port = await new Promise(r => server.listen(0, 'localhost', () => r(server.address().port)))
+  const sql = postgres({ ...options, host: 'localhost', port, max: 1 })
+  await sql`create table test (x int8)`
+  const alone = await sql`insert into test values (${ 1 })`.signal(AbortSignal.timeout(50)).then(() => 'ran', e => e.code)
+  const transaction = await sql.begin(sql =>
+    sql`insert into test select ${ 2 }`.signal(AbortSignal.timeout(50))
+  ).then(() => 'ran', e => e.code)
+  const [{ n }] = await sql`select count(*)::int as n from test`
+  await sql`drop table test`
+  await sql.end()
+  server.close()
+  return ['57014 57014 0', [alone, transaction, n].join(' ')]
+})
+
 t('A parameter the server reports after startup reaches onparameter and sql.parameters', async() => {
   const seen = []
       , sql = postgres({ ...options, onparameter: (k, v) => k === 'application_name' && seen.push(v) })

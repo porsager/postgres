@@ -581,6 +581,9 @@ export function Connection(ready, options, events) {
   function described(x) {
     x.describing = false
     x.described = true
+    if (x.halted)
+      return (x.own = x.halted, sync(x, !!connection.lease))
+
     const { built } = x.query.wire
         , name = x.statement.name
         , params = x.params || []
@@ -678,6 +681,9 @@ export function Connection(ready, options, events) {
     const x = sent.find(x => x.query === query || x.for === query)
     if (!x)
       return Promise.resolve()
+
+    if (x.describing && (x === sent[0] || !query.timedOut))
+      return (x.halted = Errors.generic('57014', 'canceling statement due to user request'), Promise.resolve())
 
     if (x === sent[0] && x.completed)
       return (expect(x), Promise.resolve())
@@ -1540,6 +1546,7 @@ function Exchange(kind, query, lease, write) {
     error: null,
     own: null,
     cancel: null,
+    halted: null,
     unanswered: null,
     silence: null,
     completed: false,
