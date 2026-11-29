@@ -477,7 +477,7 @@ function Listen(options) {
         return
 
       await x`unlisten ${ x.identifier(name) }`.catch(e => {
-        if (!/^CONNECTION_/.test(e.code))
+        if (e instanceof PostgresError)
           throw e
       })
     }
