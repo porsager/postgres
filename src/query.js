@@ -132,6 +132,8 @@ export class Query extends Promise {
     if (!signal || this.settled)
       return this
 
+    this.aborts && this.aborts()
+
     if (signal.aborted)
       return (this.cancel().catch(noop), this)
 
@@ -199,8 +201,8 @@ export class Query extends Promise {
               resolve({ value, done: false })
               return new Promise(r => prev = r)
             }
-            this.resolve = x => (this.active = false, this.settled = true, this.trace && traced(this, null, x), resolve({ done: true }))
-            this.reject = x => (this.active = false, this.settled = true, this.trace && traced(this, x), waiting ? reject(x) : error = x)
+            this.fulfil = () => resolve({ done: true })
+            this.fail = x => waiting ? reject(x) : error = x
           })
           this.execute()
           return promise.then(undefined, chained)
