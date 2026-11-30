@@ -344,6 +344,21 @@ t('Undefined values throws', async() => {
   return ['UNDEFINED_VALUE', error]
 })
 
+t('A query that fails to build only rejects itself and leaves its connection working', async() => {
+  const sql = postgres({ ...options, max: 1 })
+  await sql`select 1`
+  const xs = await Promise.all([
+    sql`select 1 as x, pg_sleep(0.05)`.then(([x]) => x.x),
+    sql`select 2 as x`.then(([x]) => x.x),
+    sql`select ${ undefined } as x`.catch(e => e.code),
+    sql`select 3 as x`.then(([x]) => x.x)
+  ])
+  const idle = await sql`select ${ undefined } as x`.catch(e => e.code)
+  const [{ x }] = await sql`select 4 as x`
+  await sql.end()
+  return ['1,2,UNDEFINED_VALUE,3,UNDEFINED_VALUE,4', [...xs, idle, x].join()]
+})
+
 t('Transform undefined', async() => {
   const sql = postgres({ ...options, transform: { undefined: null } })
   return [null, (await sql`select ${ undefined } as x`)[0].x]

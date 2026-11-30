@@ -163,23 +163,26 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
     if (q.cancelled)
       return
 
+    let buffer
     try {
-      q.state = backend
-      query
-        ? sent.push(q)
-        : (query = q, query.active = true)
-
       build(q)
-      return write(toBuffer(q))
-        && !q.describeFirst
-        && !q.cursorFn
-        && sent.length < max_pipeline
-        && (!q.options.onexecute || q.options.onexecute(connection))
+      buffer = toBuffer(q)
     } catch (error) {
-      sent.length === 0 && write(Sync)
-      errored(error)
+      query || (query = q, write(Sync))
+      queryError(q, error)
       return true
     }
+
+    q.state = backend
+    query
+      ? sent.push(q)
+      : (query = q, query.active = true)
+
+    return write(buffer)
+      && !q.describeFirst
+      && !q.cursorFn
+      && sent.length < max_pipeline
+      && (!q.options.onexecute || q.options.onexecute(connection))
   }
 
   function toBuffer(q) {
