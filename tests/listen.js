@@ -284,6 +284,38 @@ t('unlisten while the listener reconnects unlistens once the listen is back', { 
   return ['2 1', (sent.split('listen "rejoining"').length - 1 - unlistens) + ' ' + unlistens]
 })
 
+function proxy(slow) {
+  const sockets = new Set()
+  const server = net.createServer(client => {
+    const upstream = net.connect(options.port || 5432, options.host || 'localhost')
+    sockets.add(client).add(upstream)
+    setTimeout(() => client.pipe(upstream).pipe(client), slow ? slow() : 0)
+    const drop = () => (client.destroy(), upstream.destroy())
+    client.on('error', drop).on('close', drop)
+    upstream.on('error', drop).on('close', drop)
+  })
+  return { server, sockets, drop: () => sockets.forEach(x => x.destroy()) }
+}
+
+t('A listener joining while the channel is listened to again gets onlisten once (#1368)', { timeout: 10 }, async() => {
+  let slow = false
+  const { server, drop } = proxy(() => slow ? 300 : 0)
+  const port = await new Promise(r => server.listen(0, 'localhost', () => r(server.address().port)))
+  const sql = postgres({ ...options, host: 'localhost', port, backoff: () => 0.1 })
+  let first = 0
+    , second = 0
+
+  await sql.listen('joining', () => {}, () => first++)
+  slow = true
+  drop()
+  await delay(100)
+  await sql.listen('joining', () => {}, () => second++)
+  await delay(100)
+  await sql.end()
+  server.close()
+  return ['2 1', first + ' ' + second]
+})
+
 t('listen result reports correct connection state after reconnection', async() => {
   const sql = postgres(options)
       , xs = []

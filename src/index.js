@@ -418,6 +418,7 @@ function Listen(options) {
   }
 
   function relisten(channel, name, retries = 0) {
+    const listeners = [...channel.listeners]
     channel.timer = null
     channel.result = start(name)
     channel.result.then(result => {
@@ -426,7 +427,7 @@ function Listen(options) {
         return sql`unlisten ${ sql.identifier(name) }`.catch(() => {})
 
       Object.assign(channel.state, result.state)
-      channel.listeners.forEach(l => l.onlisten && l.onlisten())
+      listeners.forEach(l => channel.listeners.has(l) && l.onlisten && l.onlisten())
     }, () => {
       if (closing || channels.get(name) !== channel)
         return
