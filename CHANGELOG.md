@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New
+
+- **`sql.listen` takes an `onerror` function** (#1367). It gets the error when the listening connection is lost and each time listening again fails, so an application can tell that notifications are being missed until `onlisten` runs again. Before, nothing reported it. The `onclose` option also gets the error as its second argument.
+
 ### Fixed
 
 - **A listener that joins a channel while it is listened to again gets `onlisten` once** (#1368). Listening again after a reconnect ran `onlisten` for every listener on the channel, including one added meanwhile, which then got it a second time from its own `sql.listen`. Only listeners that were there when it started get it now.

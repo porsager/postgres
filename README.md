@@ -1089,8 +1089,8 @@ const sql = postgres({
 
 When you call `.listen`, a dedicated connection will be created to ensure that you receive notifications instantly. This connection will be used for any further calls to `.listen`. The connection will automatically reconnect according to a backoff reconnection pattern to not overload the database server.
 
-### Listen `await sql.listen(channel, onnotify, [onlisten]) -> { state }`
-`.listen` takes the channel name, a function to handle each notify, and an optional function to run every time listen is registered and ready (happens on initial connect and reconnects). It returns a promise which resolves once the `LISTEN` query to Postgres completes, or if there is already a listener active.
+### Listen `await sql.listen(channel, onnotify, [onlisten], [onerror]) -> { state }`
+`.listen` takes the channel name, a function to handle each notify, an optional function to run every time listen is registered and ready (happens on initial connect and reconnects), and an optional function that gets the error when the listening connection is lost and each time listening again fails. Notifications sent in between are missed, so `onlisten` is the place to catch up. It returns a promise which resolves once the `LISTEN` query to Postgres completes, or if there is already a listener active.
 
 ```js
 await sql.listen('news', payload => {
@@ -1305,7 +1305,7 @@ const sql = postgres('postgres://username:password@host:port/database', {
   onnotice             : fn,            // Default console.log, set false to silence NOTICE
   onnotify             : fn,            // (channel, payload, pid) for every notification
   onparameter          : fn,            // (key, value) when server param change
-  onclose              : fn,            // (connection id) when a connection closes
+  onclose              : fn,            // (connection id, error) when a connection closes
   debug                : false,         // true, or a function called with (connection, query, params, types)
   socket               : fn,            // (options, host, port) returning a custom socket to use
   transform            : {

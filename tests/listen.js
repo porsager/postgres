@@ -297,6 +297,25 @@ function proxy(slow) {
   return { server, sockets, drop: () => sockets.forEach(x => x.destroy()) }
 }
 
+t('listen onerror gets the lost connection and each failed attempt to listen again (#1367)', { timeout: 10 }, async() => {
+  const { server, drop } = proxy()
+  const port = await new Promise(r => server.listen(0, 'localhost', () => r(server.address().port)))
+  const sql = postgres({ ...options, host: 'localhost', port, backoff: () => 0.1 })
+  const errors = []
+  let listens = 0
+
+  await sql.listen('lost', () => {}, () => listens++, error => errors.push(error.code))
+  const closed = new Promise(r => server.close(r))
+  drop()
+  await closed
+  await until(() => errors.length >= 3)
+  server.listen(port, 'localhost')
+  await until(() => listens === 2)
+  await sql.end()
+  server.close()
+  return ['ECONNREFUSED ECONNREFUSED', errors.slice(1, 3).join(' ')]
+})
+
 t('A listener joining while the channel is listened to again gets onlisten once (#1368)', { timeout: 10 }, async() => {
   let slow = false
   const { server, drop } = proxy(() => slow ? 300 : 0)

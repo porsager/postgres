@@ -404,17 +404,22 @@ function Listen(options) {
       fetch_types: false,
       types: {},
       no_subscribe: true,
-      onclose() {
+      onclose(id, error) {
         open = false
         if (closing)
           return
 
+        channels.forEach(channel => failed(channel, error))
         channels.forEach((channel, name) => relisten(channel, name))
       },
       onnotify(channel, payload) {
         channels.has(channel) && [...channels.get(channel).listeners].forEach(l => l.fn(payload))
       }
     }))
+  }
+
+  function failed(channel, error) {
+    channel.listeners.forEach(l => l.onerror && l.onerror(error))
   }
 
   function relisten(channel, name, retries = 0) {
@@ -428,10 +433,11 @@ function Listen(options) {
 
       Object.assign(channel.state, result.state)
       listeners.forEach(l => channel.listeners.has(l) && l.onlisten && l.onlisten())
-    }, () => {
+    }, error => {
       if (closing || channels.get(name) !== channel)
         return
 
+      failed(channel, error)
       retries++
       const seconds = typeof options.backoff === 'function' ? options.backoff(retries) : options.backoff
       channel.timer = options.timers.setTimeout(() => !closing && channels.get(name) === channel && relisten(channel, name, retries), seconds * 1000)
@@ -451,8 +457,8 @@ function Listen(options) {
     return x`listen ${ x.identifier(name) }`
   }
 
-  async function listen(name, fn, onlisten) {
-    const listener = { fn, onlisten }
+  async function listen(name, fn, onlisten, onerror) {
+    const listener = { fn, onlisten, onerror }
     if (!channels.has(name))
       channels.set(name, { listeners: new Set(), result: start(name), state: {} })
 

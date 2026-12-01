@@ -320,7 +320,7 @@ declare namespace postgres {
     /** Called when a server parameter changes */
     onparameter?: ((key: string, value: string) => void) | undefined
     /** Called with the id of each connection that closes */
-    onclose?: ((connection: number) => void) | undefined
+    onclose?: ((connection: number, error: globalThis.Error) => void) | undefined
     /** true, or a function called with every query */
     debug?: boolean | ((connection: number, query: string, parameters: any[], types: number[]) => void) | undefined
 
@@ -914,7 +914,12 @@ declare namespace postgres {
     /** Closes every connection once its queries finish; the pool stays usable */
     close(): Promise<void>
 
-    listen(channel: string, onnotify: (value: string) => void, onlisten?: () => void): ListenRequest
+    listen(
+      channel: string,
+      onnotify: (value: string) => void,
+      onlisten?: () => void,
+      onerror?: (error: globalThis.Error) => void
+    ): ListenRequest
 
     /**
      * Logical replication. A handler may return a promise: handlers run one after the other, in

@@ -665,7 +665,7 @@ export function Pool(options, types) {
       : error.code === 'CONNECTION_DESTROYED' ? Errors.connection('CONNECTION_CLOSED', options, c.host, c.port)
       : error
     )
-    options.onclose && options.onclose(c.id)
+    options.onclose && options.onclose(c.id, error)
     listened(channels.pool) && event('close', c, { error })
     connections.size === 0 && opening === 0 && statements.clear()
     drain()
