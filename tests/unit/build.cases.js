@@ -21,6 +21,11 @@ export default [
   ['Insert object', sql => sql`insert into x ${ sql({ a: 1, b: 'b' }) }`, 'insert into x ("a","b")values($1,$2)', [1, 'b']],
   ['Insert array of objects', sql => sql`insert into x ${ sql([{ a: 1 }, { a: 2 }]) }`, 'insert into x ("a")values($1),($2)', [1, 2]],
   ['Insert picked columns', sql => sql`insert into x ${ sql({ a: 1, b: 2 }, 'b') }`, 'insert into x ("b")values($1)', [2]],
+  [
+    'Insert into a table with a non-ASCII name',
+    sql => sql`insert into şema.müşteri ${ sql({ a: 1 }) }`,
+    'insert into şema.müşteri ("a")values($1)', [1]
+  ],
   ['Update object', sql => sql`update x set ${ sql({ a: 1, b: 2 }) } where id = ${ 3 }`, 'update x set "a"=$1,"b"=$2 where id = $3', [1, 2, 3]],
   ['Update picked columns', sql => sql`update x set ${ sql({ a: 1, b: 2 }, ['a']) }`, 'update x set "a"=$1', [1]],
   ['In list', sql => sql`select 1 where x in ${ sql([1, 2]) }`, 'select 1 where x in ($1,$2)', [1, 2]],

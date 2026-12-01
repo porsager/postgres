@@ -265,7 +265,7 @@ function comments(sql, end) {
 }
 
 function isWord(x) {
-  return x >= 'a' ? x <= 'z' : x >= 'A' ? x <= 'Z' || x === '_' : x >= '0' ? x <= '9' : x === '$'
+  return x >= 'a' ? x <= 'z' || x >= '\x80' : x >= 'A' ? x <= 'Z' || x === '_' : x >= '0' ? x <= '9' : x === '$'
 }
 
 function previous(sql, i) {
