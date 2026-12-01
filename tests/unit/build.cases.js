@@ -193,5 +193,26 @@ export default [
     'select \'--\', $$ /* $$, E\'\\\' -- \', "a" from t',
     []
   ],
-  ['Join with helpers among the items', sql => sql`select ${ sql`,`.join([sql(['a', 'b']), sql`c`]) } from t`, 'select "a","b" , c from t', []]
+  ['Join with helpers among the items', sql => sql`select ${ sql`,`.join([sql(['a', 'b']), sql`c`]) } from t`, 'select "a","b" , c from t', []],
+  [
+    'Update helper after a case expression in the set list',
+    sql => sql`update x set c = case when d then 1 else 2 end, ${ sql({ a: 1 }) } where id = ${ 3 }`,
+    'update x set c = case when d then 1 else 2 end, "a"=$1 where id = $2',
+    [1, 3]
+  ],
+  [
+    'Update helper after boolean expressions in the set list',
+    sql => sql`update x set c = d is not null and e between 1 and 2 or f like 'g%', h = exists (select 1), ${ sql({ a: 1 }) }`,
+    'update x set c = d is not null and e between 1 and 2 or f like \'g%\', h = exists (select 1), "a"=$1',
+    [1]
+  ],
+  [
+    'Select helper after left(), right(), filter and over in the select list',
+    sql => sql`select left(a, 1) as b, right(a, 1) as c, count(*) filter (where a) as d, row_number() over (order by a) as e, ${ sql({ f: 1 }) } from t`,
+    'select left(a, 1) as b, right(a, 1) as c, count(*) filter (where a) as d, row_number() over (order by a) as e, $1 as "f" from t',
+    [1]
+  ],
+  ['Select helper after an in expression', sql => sql`select a in (1, 2) as b, ${ sql({ c: 1 }) }`, 'select a in (1, 2) as b, $1 as "c"', [1]],
+  ['In list after an in comparison and a line comment', sql => sql`select 1 where a in -- ids\n ${ sql([1, 2]) }`, 'select 1 where a in -- ids\n ($1,$2)', [1, 2]],
+  ['Left join after a function stays identifiers', sql => sql`select * from t left join ${ sql('u') } on true`, 'select * from t left join "u" on true', []]
 ]

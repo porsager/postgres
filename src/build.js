@@ -130,11 +130,14 @@ function call(first, rest, o) {
 const clauses = { in: 'in', values: 'values', select: 'select', returning: 'select', set: 'update', distinct: 'select' }
     , stops = new Set([
       'from', 'where', 'on', 'to', 'join', 'group', 'order', 'by', 'having', 'limit', 'offset', 'union',
-      'intersect', 'except', 'using', 'and', 'or', 'when', 'then', 'else', 'with', 'table', 'grant',
-      'revoke', 'delete', 'update', 'case', 'not', 'like', 'ilike', 'between', 'is', 'exists', 'conflict',
+      'intersect', 'except', 'using', 'with', 'table', 'grant', 'revoke', 'delete', 'update', 'conflict',
       'do', 'nothing', 'window', 'over', 'partition', 'filter', 'lateral', 'cross', 'inner', 'left', 'right',
       'full', 'outer', 'natural', 'into'
     ])
+    , operators = new Set([
+      'and', 'or', 'not', 'is', 'like', 'ilike', 'between', 'case', 'when', 'then', 'else', 'exists', 'in'
+    ])
+    , calls = new Set(['left', 'right', 'filter', 'over'])
 
 function helper(before, x, o) {
   const kind = context(before)
@@ -146,6 +149,7 @@ function context(sql) {
 
   let i = sql.length - 1
     , depth = 0
+    , bare = true
     , cuts
     , cut
 
@@ -160,18 +164,20 @@ function context(sql) {
     const c = sql[i]
     if (c === ')') {
       depth++
+      bare = false
       i--
     } else if (c === '(') {
       if (depth === 0) {
         const word = previous(sql, i - 1)
         if (words.length === 0)
-          return word === 'in' || word === 'values' ? word : word && !clauses[word] && !stops.has(word) ? 'call' : 'select'
+          return word === 'in' || word === 'values' ? word : word && !clauses[word] && !stops.has(word) && !operators.has(word) ? 'call' : 'select'
         return 'select'
       }
       depth--
       i--
     } else if (c === '\'' || c === '"') {
       const end = i
+      bare = false
       i--
       while (i >= 0 && !(sql[i] === c && sql[i - 1] !== c))
         sql[i] === c ? i -= 2 : i--
@@ -187,13 +193,14 @@ function context(sql) {
       while (i >= 0 && (isWord(sql[i]) || sql[i] === '.'))
         i--
       const word = depth === 0 && sql.slice(i + 1, end).toLowerCase()
-      if (word && clauses[word])
+      if (word && clauses[word] && (word !== 'in' || bare))
         return clauses[word]
       if (word === 'into')
         return insert_into(words, sql, i) ? 'insert' : null
-      if (word && stops.has(word))
+      if (word && stops.has(word) && !(calls.has(word) && following(sql, end) === '('))
         return null
       word && words.push(word)
+      bare = false
     } else if (c === '/' && sql[i - 1] === '*') {
       i -= 2
       for (let n = 1; i > 0 && n;)
@@ -217,10 +224,17 @@ function context(sql) {
       }
       i--
     } else {
+      /\s/.test(c) || (bare = false)
       i--
     }
   }
   return null
+}
+
+function following(sql, i) {
+  while (i < sql.length && /\s/.test(sql[i]))
+    i++
+  return sql[i]
 }
 
 function comments(sql, end) {
