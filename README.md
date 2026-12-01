@@ -1595,7 +1595,7 @@ const sql = postgres({
       serialize : ({ x, y, width, height }) => [x, y, width, height],
 
       // Function that transforms values coming from the db.
-      parse     : ([x, y, width, height]) => { x, y, width, height }
+      parse     : ([x, y, width, height]) => ({ x, y, width, height })
     }
   }
 })
