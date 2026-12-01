@@ -10,6 +10,15 @@ cases.forEach(([name, fn, text, parameters]) =>
   t(name, async() => [JSON.stringify([text, parameters]), show(fn(sql))])
 )
 
+t('A helper inside a case expression or right after an operator is not a select item', async() => [
+  'false false false',
+  [
+    () => sql`select case when x then ${ sql({ a: 1 }) } end from t`,
+    () => sql`select case when x then y = ${ sql({ a: 1 }) } end from t`,
+    () => sql`select a between 1 and ${ sql({ b: 1 }) } from t`
+  ].map(fn => { try { return fn().text.includes(' as "') } catch (e) { return false } }).join(' ')
+])
+
 t('Insert and update helpers with no columns throw (#644)', async() => [
   'NO_COLUMNS NO_COLUMNS NO_COLUMNS',
   [

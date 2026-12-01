@@ -150,6 +150,7 @@ function context(sql) {
   let i = sql.length - 1
     , depth = 0
     , bare = true
+    , ends = 0
     , cuts
     , cut
 
@@ -197,6 +198,12 @@ function context(sql) {
         return clauses[word]
       if (word === 'into')
         return insert_into(words, sql, i) ? 'insert' : null
+      if (word && bare && operators.has(word))
+        return null
+      if (word === 'end')
+        ends++
+      else if (word === 'case' && !ends--)
+        return null
       if (word && stops.has(word) && !(calls.has(word) && following(sql, end) === '('))
         return null
       word && words.push(word)

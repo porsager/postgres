@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A helper in a `set` or select list is found after `case`, `and`, `is`, `in` and `left()`** (#1365). Reading back from a helper, these words ended the search, so in ``update x set c = case when d then 1 else 2 end, ${ sql({ a: 1 }) }`` or ``select a is not null, ${ sql({ b: 1 }) }`` the helper wasn't recognised as part of the list, and building the query threw. They are now read past as part of an expression, `left(`, `right(`, `filter (` and `over (` count as calls, and `in` only makes an `in` list when nothing comes between it and the helper. A helper right after an operator, as in `then ${ ... }` or `between 1 and ${ ... }`, or inside a `case` that isn't closed yet, is still not a list item.
+- **A `max_pipeline` below 1 is read as 1** (#1362). With `0`, queries waiting for a connection never ran.
+
 ## v4.2.0 - 30 November 2026
 
 ### New
