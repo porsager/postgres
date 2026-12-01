@@ -127,6 +127,27 @@ t('Large object', async() => {
   ]
 })
 
+t('Closing a large object after an error frees the connection', async() => {
+  const sql = postgres({ ...options, max: 1 })
+  const lo = await sql.largeObject()
+  const seek = await lo.seek(-1).catch(e => e.code)
+  const close = await lo.close().catch(e => e.code)
+  const [{ x }] = await sql`select 1 as x`
+  await sql.end()
+  return ['22023 25P02 1', [seek, close, x].join(' ')]
+})
+
+t('A large object readable errors when a read fails', async() => {
+  const sql = postgres({ ...options, max: 1 })
+  const lo = await sql.largeObject()
+  await lo.seek(-1).catch(() => {})
+  const readable = await lo.readable()
+  const error = await new Promise(r => readable.on('error', r).resume())
+  await lo.close().catch(() => {})
+  await sql.end()
+  return ['25P02', error.code]
+})
+
 t('Large object tell, size, truncate, and ranges for readable and writable', async() => {
   const lo = await sql.largeObject()
       , read = async o => { let s = ''; for await (const x of await lo.readable(o)) s += x; return s }

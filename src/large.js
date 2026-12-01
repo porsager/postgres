@@ -4,13 +4,15 @@ export default function largeObject(sql, oid, mode = 0x00020000 | 0x00040000) {
   return new Promise(async(resolve, reject) => {
     await sql.begin(async sql => {
       let finish
+        , fail
       !oid && ([{ oid }] = await sql`select lo_creat(-1) as oid`)
       const [{ fd }] = await sql`select lo_open(${ oid }, ${ mode }) as fd`
 
       const lo = {
         writable,
         readable,
-        close     : () => sql`select lo_close(${ fd })`.then(finish),
+        // A failed close, as in an aborted transaction, rolls the transaction back
+        close     : () => sql`select lo_close(${ fd })`.then(finish, error => (fail(error), Promise.reject(error))),
         tell      : () => sql`select lo_tell64(${ fd })`,
         read      : (x) => sql`select loread(${ fd }, ${ x }) as data`,
         write     : (x) => sql`select lowrite(${ fd }, ${ x })`,
@@ -31,7 +33,7 @@ export default function largeObject(sql, oid, mode = 0x00020000 | 0x00040000) {
 
       resolve(lo)
 
-      return new Promise(async r => finish = r)
+      return new Promise((resolve, reject) => (finish = resolve, fail = reject))
 
       async function readable({
         highWaterMark = 2048 * 8,
@@ -43,13 +45,14 @@ export default function largeObject(sql, oid, mode = 0x00020000 | 0x00040000) {
 
         return new Stream.Readable({
           highWaterMark,
-          async read(size) {
+          read(size) {
             const l = Math.min(size, max)
             max -= l
-            const [{ data }] = await lo.read(l)
-            data.length && this.push(data)
-            if (data.length < l || max === 0)
-              this.push(null)
+            lo.read(l).then(([{ data }]) => {
+              data.length && this.push(data)
+              if (data.length < l || max === 0)
+                this.push(null)
+            }, error => this.destroy(error))
           }
         })
       }
