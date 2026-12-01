@@ -938,6 +938,20 @@ t('sql.begin works with max_pipeline: 0 and max: 1 (#1264)', async() => {
   return ['1 2', x + ' ' + y, await sql.end()]
 })
 
+t('Queries waiting for a connection run with max_pipeline: 0 (#1362)', async() => {
+  const sql = postgres({ ...options, idle_timeout: null, max: 2, max_pipeline: 0 })
+  await Promise.all([sql`select 1`, sql`select 1`])
+  const xs = await Promise.all([1, 2, 3, 4, 5].map(x => sql`select ${ x }::int as x`.then(([r]) => r.x)))
+  const ys = await Promise.all([1, 2, 3].map(x => sql.begin(sql => sql`select ${ x }::int as x`).then(([r]) => r.x)))
+  const zs = await Promise.all([1, 2, 3].map(async x => {
+    const reserved = await sql.reserve()
+    const [r] = await reserved`select ${ x }::int as x`
+    reserved.release()
+    return r.x
+  }))
+  return ['1,2,3,4,5 1,2,3 1,2,3 1', [xs, ys, zs, sql.options.max_pipeline].join(' '), await sql.end()]
+})
+
 t('onread: false reads through the socket stream instead of a shared buffer', async() => {
   const sql = postgres({ ...options, onread: false, max: 1 })
   const [{ x }] = await sql`select 1 as x`
