@@ -143,6 +143,14 @@ t('Copy from settles instead of hanging when the server rejects the data', async
   return ['22P04,0', error.code + ',' + count, await sql`drop table test`]
 })
 
+t('A copy read that fails with its first rows rejects its pipeline', async() => {
+  const readable = await sql`copy (select 1 / x from generate_series(0, 1) x) to stdout`.readable()
+  const error = await pipeline(readable, new stream.Writable({ write: (chunk, encoding, callback) => callback() }))
+    .catch(e => e)
+
+  return ['22012', error.code]
+})
+
 t('Copy read with back-pressure', async() => {
   await sql`create table test (x int)`
 

@@ -1137,7 +1137,10 @@ export function Connection(ready, options, events) {
     if (!item)
       return (connection.fatal = error)
 
-    item.stream && item.stream.destroy(error)
+    // The stream may not have reached the caller yet, so it errors a turn later
+    const stream = item.stream
+    item.stream = null
+    stream && timers.setImmediate(() => stream.destroy(error))
     item.final && (item.final(error), item.final = null)
     fail(item, error)
   }
