@@ -11,6 +11,14 @@ const until = async(fn, ms = 5000) => {
   }
 }
 
+t('listen works with custom types given by name (#1366)', async() => {
+  const sql = postgres({ ...options, types: { named: { to: 'text', from: ['text'], serialize: x => x, parse: x => x } } })
+  const payload = new Promise(r => sql.listen('named_types', r))
+  await delay(50)
+  await sql.notify('named_types', 'works')
+  return ['works', await payload, await sql.end()]
+})
+
 t('listen and notify', async() => {
   const sql = postgres(options)
   const channel = 'hello'

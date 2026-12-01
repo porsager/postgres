@@ -402,6 +402,7 @@ function Listen(options) {
       max_lifetime: null,
       unref_sockets: true,
       fetch_types: false,
+      types: {},
       no_subscribe: true,
       onclose() {
         open = false
