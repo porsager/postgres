@@ -597,6 +597,7 @@ function parseOptions(a, b) {
   options.ssl = withCertificates(options.ssl, files)
   options.infer = options.infer === true || options.infer === 'true'
   options.max === 1 && (options.scheduler = false)
+  options.max_pipeline >= 1 || (options.max_pipeline = 1)
   return options
 }
 
