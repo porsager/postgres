@@ -151,6 +151,7 @@ function context(sql) {
     , depth = 0
     , bare = true
     , ends = 0
+    , expectInsert = false
     , cuts
     , cut
 
@@ -194,10 +195,16 @@ function context(sql) {
       while (i >= 0 && (isWord(sql[i]) || sql[i] === '.'))
         i--
       const word = depth === 0 && sql.slice(i + 1, end).toLowerCase()
+      if (word && expectInsert)
+        return word === 'insert' ? 'insert' : null
       if (word && clauses[word] && (word !== 'in' || bare))
         return clauses[word]
-      if (word === 'into')
-        return insert_into(words, sql, i) ? 'insert' : null
+      if (word === 'into') {
+        if (words.length !== 1 && (words.length !== 3 || words[1] !== 'as'))
+          return null
+        expectInsert = true
+        continue
+      }
       if (word && bare && operators.has(word))
         return null
       if (word === 'end')
@@ -280,11 +287,6 @@ function previous(sql, i) {
     i--
 
   return sql.slice(i + 1, end).toLowerCase()
-}
-
-function insert_into(words, sql, i) {
-  const target = words.length === 1 || (words.length === 3 && words[1] === 'as')
-  return target && previous(sql, i) === 'insert'
 }
 
 function valuesBuilder(first, columns, o) {
