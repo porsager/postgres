@@ -333,6 +333,22 @@ t('Does not retry a cancelled stale prepared statement', async() => {
   return ['26000', (await query.catch(e => e)).code, await sql.end()]
 })
 
+t('Does not retry a prepared statement whose execution raises 26000', async() => {
+  const sql = postgres(options)
+  await sql`create temp sequence calls`
+  await sql`
+    create function pg_temp.f() returns void language plpgsql as $$
+    begin
+      perform nextval('calls');
+      raise invalid_sql_statement_name;
+    end
+    $$
+  `
+  const error = await sql`select pg_temp.f()`.catch(e => e)
+  const [{ x }] = await sql`select last_value::int as x from calls`
+  return ['26000,1', error.code + ',' + x, await sql.end()]
+})
+
 t('Stale prepared statements in a transaction returning an array of queries reject and release the connection', async() => {
   const other = postgres(options)
   await sql`create table test (id int, a int)`

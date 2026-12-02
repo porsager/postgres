@@ -1229,13 +1229,13 @@ export function Connection(ready, options, events) {
     if (entry.owner === x && entry.state === 'parsing')
       return (drop(entry), settleError(x, x.error))
 
+    if (x.bound)
+      return settleError(x, x.error)
+
     if (x.error.code === '26000') {
       drop(entry)
       return retryable(x) ? again(x, null) : settleError(x, x.error)
     }
-
-    if (x.bound)
-      return settleError(x, x.error)
 
     if (retryable(x))
       return again(x, x.error)
