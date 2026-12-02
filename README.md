@@ -720,7 +720,7 @@ const reserved = await sql.reserve().signal(AbortSignal.timeout(5000))
 
 `statement_timeout` is the better limit while the server answers, since the server enforces it and the outcome is known. `query_timeout` is the backstop for when it does not: a server or network that goes silent leaves a query waiting for as long as TCP takes to notice, which is many minutes with default keepalive settings. When a cancel request, from `.cancel()`, `.signal()` or `query_timeout`, gets no answer within `cancel_timeout` (5 seconds by default), the connection is closed and the pool connects again for the next query. As nobody knows whether the queries on that connection ran, they reject with `CONNECTION_DESTROYED`, or a timed out one with `QUERY_TIMEOUT`, whose `cause` is `CANCEL_UNANSWERED`. `cancel_timeout: 0` waits for the answer as long as it takes.
 
-PostgreSQL cancels whatever the connection is running when the request arrives, so a cancel sent just as a query finishes can cancel the query pipelined after it instead. Postgres.js doesn't send it for a query whose result has already arrived, and a query that runs out of time while it waits behind another one on its connection gets its own `query_timeout` once its turn comes before it is canceled, so a quick query just finishes. If the server sends nothing for `cancel_timeout` while such a query waits, the connection is closed.
+PostgreSQL cancels whatever the connection is running when the request arrives. After sending a cancel request, Postgres.js sends nothing more on that connection until the server closes the cancel connection, so the cancel can't reach a query sent after it. Only a query already pipelined behind the canceled one still can be. If the server doesn't close the cancel connection within `cancel_timeout`, the connection is closed instead of reused. Postgres.js doesn't send a cancel for a query whose result has already arrived, and a query that runs out of time while it waits behind another one on its connection gets its own `query_timeout` once its turn comes before it is canceled, so a quick query just finishes. If the server sends nothing for `cancel_timeout` while such a query waits, the connection is closed.
 
 ### Execute
 
@@ -1980,7 +1980,7 @@ A query took longer than `query_timeout`, waiting and running together, and was 
 ##### CANCEL_UNANSWERED
 > The server did not answer within cancel_timeout (5 seconds) after a query was canceled, so whether it ran is unknown
 
-The `cause` of `CONNECTION_DESTROYED` or `QUERY_TIMEOUT` for the queries on a connection that was closed because a cancel request got no answer within `cancel_timeout`. Whether those queries ran is unknown, as when a connection is lost.
+The `cause` of `CONNECTION_DESTROYED` or `QUERY_TIMEOUT` for the queries on a connection that was closed because a cancel request got no answer within `cancel_timeout`. Also used when the server doesn't close a sent cancel request in time (within `cancel_timeout`, or `connect_timeout` when `cancel_timeout` is `0`), closing the connection instead of reusing it. Whether those queries ran is unknown, as when a connection is lost.
 
 ##### TYPE_NOT_FOUND
 > The type vector does not exist
