@@ -26,6 +26,26 @@ export default [
     sql => sql`insert into şema.müşteri ${ sql({ a: 1 }) }`,
     'insert into şema.müşteri ("a")values($1)', [1]
   ],
+  [
+    'Update object after is distinct from',
+    sql => sql`update x set c = a is not distinct from b, ${ sql({ d: 1 }) }`,
+    'update x set c = a is not distinct from b, "d"=$1', [1]
+  ],
+  [
+    'Update object after with time zone',
+    sql => sql`update x set c = ${ 'now' }::timestamp with time zone, ${ sql({ d: 1 }) }`,
+    'update x set c = $1::timestamp with time zone, "d"=$2', ['now', 1]
+  ],
+  [
+    'Select object after similar to',
+    sql => sql`select a similar to 'b%' as c, ${ sql({ d: 1 }) }`,
+    'select a similar to \'b%\' as c, $1 as "d"', [1]
+  ],
+  [
+    'Select object after within group',
+    sql => sql`select percentile_cont(0.5) within group (order by a) as c, ${ sql({ d: 1 }) } from x`,
+    'select percentile_cont(0.5) within group (order by a) as c, $1 as "d" from x', [1]
+  ],
   ['Update object', sql => sql`update x set ${ sql({ a: 1, b: 2 }) } where id = ${ 3 }`, 'update x set "a"=$1,"b"=$2 where id = $3', [1, 2, 3]],
   ['Update picked columns', sql => sql`update x set ${ sql({ a: 1, b: 2 }, ['a']) }`, 'update x set "a"=$1', [1]],
   ['In list', sql => sql`select 1 where x in ${ sql([1, 2]) }`, 'select 1 where x in ($1,$2)', [1, 2]],

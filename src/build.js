@@ -138,6 +138,7 @@ const clauses = { in: 'in', values: 'values', select: 'select', returning: 'sele
       'and', 'or', 'not', 'is', 'like', 'ilike', 'between', 'case', 'when', 'then', 'else', 'exists', 'in'
     ])
     , calls = new Set(['left', 'right', 'filter', 'over'])
+    , compounds = { from: ['distinct'], to: ['similar'], group: ['within'], distinct: ['is', 'not'] }
 
 function helper(before, x, o) {
   const kind = context(before)
@@ -194,7 +195,7 @@ function context(sql) {
       while (i >= 0 && (isWord(sql[i]) || sql[i] === '.'))
         i--
       const word = depth === 0 && sql.slice(i + 1, end).toLowerCase()
-      if (word && clauses[word] && (word !== 'in' || bare))
+      if (word && clauses[word] && (word !== 'in' || bare) && !compound(word, sql, i, end))
         return clauses[word]
       if (word === 'into')
         return insert_into(words, sql, i) ? 'insert' : null
@@ -204,7 +205,7 @@ function context(sql) {
         ends++
       else if (word === 'case' && !ends--)
         return null
-      if (word && stops.has(word) && !(calls.has(word) && following(sql, end) === '('))
+      if (word && stops.has(word) && !(calls.has(word) && following(sql, end) === '(') && !compound(word, sql, i, end))
         return null
       word && words.push(word)
       bare = false
@@ -266,6 +267,12 @@ function comments(sql, end) {
 
 function isWord(x) {
   return x >= 'a' ? x <= 'z' || x >= '\x80' : x >= 'A' ? x <= 'Z' || x === '_' : x >= '0' ? x <= '9' : x === '$'
+}
+
+// The words of `is [not] distinct from`, `similar to`, `within group` and `with time zone`
+function compound(word, sql, i, end) {
+  return (compounds[word] || []).includes(previous(sql, i))
+    || word === 'with' && /^\s+time\s+zone\b/i.test(sql.slice(end))
 }
 
 function previous(sql, i) {
