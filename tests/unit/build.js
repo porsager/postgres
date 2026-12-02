@@ -65,6 +65,18 @@ t('A join has the length of the items it kept', async() => [
   sql`and`.join([sql`a`, false, sql`b`]).length + ' ' + sql`and`.join([]).length
 ])
 
+t('Insert helpers skip comments between insert and into', async() => [
+  [
+    JSON.stringify(['insert /* create a record */ into records ("id")values($1)', [1]]),
+    JSON.stringify(['insert -- create a record\ninto records ("id")values($1)', [1]])
+  ].join(' '),
+  [
+    show(sql`insert /* create a record */ into records ${ sql({ id: 1 }) }`),
+    show(sql`insert -- create a record
+into records ${ sql({ id: 1 }) }`)
+  ].join(' ')
+])
+
 t('Transform column names in helpers', async() => {
   const sql = postgres({ host: 'localhost', port: 1, transform: postgres.camel })
   return [
