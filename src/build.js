@@ -204,7 +204,9 @@ function context(sql) {
         ends++
       else if (word === 'case' && !ends--)
         return null
-      if (word && stops.has(word) && !(calls.has(word) && following(sql, end) === '('))
+      if (word && !bare && infix(word, sql, i))
+        i = before(sql, i)
+      else if (word && stops.has(word) && !(calls.has(word) && following(sql, end) === '('))
         return null
       word && words.push(word)
       bare = false
@@ -236,6 +238,20 @@ function context(sql) {
     }
   }
   return null
+}
+
+function infix(word, sql, i) {
+  return word === 'to'
+    ? previous(sql, i) === 'similar'
+    : word === 'from' && previous(sql, i) === 'distinct' && /^(is|not)$/.test(previous(sql, before(sql, i)))
+}
+
+function before(sql, i) {
+  while (i >= 0 && /\s/.test(sql[i]))
+    i--
+  while (i >= 0 && (isWord(sql[i]) || sql[i] === '.'))
+    i--
+  return i
 }
 
 function following(sql, i) {

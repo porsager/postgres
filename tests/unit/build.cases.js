@@ -219,5 +219,17 @@ export default [
   ],
   ['Select helper after an in expression', sql => sql`select a in (1, 2) as b, ${ sql({ c: 1 }) }`, 'select a in (1, 2) as b, $1 as "c"', [1]],
   ['In list after an in comparison and a line comment', sql => sql`select 1 where a in -- ids\n ${ sql([1, 2]) }`, 'select 1 where a in -- ids\n ($1,$2)', [1, 2]],
-  ['Left join after a function stays identifiers', sql => sql`select * from t left join ${ sql('u') } on true`, 'select * from t left join "u" on true', []]
+  ['Left join after a function stays identifiers', sql => sql`select * from t left join ${ sql('u') } on true`, 'select * from t left join "u" on true', []],
+  [
+    'Update helper after is distinct from and similar to in the set list',
+    sql => sql`update x set c = d is not distinct from e, f = g not similar to 'h%', ${ sql({ a: 1 }) } where id = ${ 2 }`,
+    'update x set c = d is not distinct from e, f = g not similar to \'h%\', "a"=$1 where id = $2',
+    [1, 2]
+  ],
+  [
+    'Select helper after is distinct from and similar to in the select list',
+    sql => sql`select d is distinct from e as c, f similar to 'g%' as h, ${ sql({ a: 1 }) } from t`,
+    'select d is distinct from e as c, f similar to \'g%\' as h, $1 as "a" from t',
+    [1]
+  ]
 ]
