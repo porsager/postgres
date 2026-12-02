@@ -244,19 +244,19 @@ function cancel(options, host, port, { pid, secret }) {
         return socket.destroy()
 
       await negotiate(socket, options)
-      socket.onclose = () => done()
+      socket.onclose = () => done(null, true)
       written = true
       socket.end(p.Cancel(pid, secret))
     }).catch(done)
 
-    function done(error) {
+    function done(error, closed) {
       if (settled)
         return
 
       settled = true
       timer && clearTimeout(timer)
       socket ? socket.destroy() : raw && raw.destroy()
-      error ? reject(error) : resolve()
+      error ? reject(error) : resolve(!!closed)
     }
   })
 }

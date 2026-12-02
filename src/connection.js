@@ -65,6 +65,7 @@ export function Connection(ready, options, events) {
     closed: null,
     closing: false,
     blocker: null,
+    cancelling: 0,
     headSince: 0,
     weight: 0,
     heavies: 0,
@@ -153,7 +154,7 @@ export function Connection(ready, options, events) {
       pending.splice(pending.indexOf(fence), 0, x)
     else if (x.ends && open.size)
       pending.push(fence = x)
-    else if (connection.blocker || pending.length)
+    else if (connection.blocker || connection.cancelling || pending.length)
       pending.push(x)
     else
       return (write(x), schedule())
@@ -162,7 +163,7 @@ export function Connection(ready, options, events) {
   }
 
   function release() {
-    while (!connection.blocker && pending.length && pending[0] !== fence)
+    while (!connection.blocker && !connection.cancelling && pending.length && pending[0] !== fence)
       write(pending.shift())
 
     schedule()
@@ -735,7 +736,27 @@ export function Connection(ready, options, events) {
 
   function cancelling(x) {
     expect(x)
-    return ready.cancel()
+    connection.cancelling++
+    return ready.cancel().then(landed, error => {
+      landed(true)
+      throw error
+    })
+  }
+
+  function landed(done) {
+    connection.cancelling--
+    if (closed)
+      return
+
+    if (!done) {
+      destroy(Errors.generic(
+        'CANCEL_UNANSWERED',
+        'The server did not confirm a cancel request in time, so the connection was closed rather than let the cancel reach a later query'
+      ))
+    } else if (!connection.cancelling) {
+      release()
+      events.onready(connection)
+    }
   }
 
   function expect(x) {

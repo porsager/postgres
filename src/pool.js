@@ -1034,7 +1034,7 @@ function exclusive(c) {
 }
 
 function usable(c) {
-  return !c.closed && !c.closing && !c.lease && !c.releasing && !c.retiring && !c.loading && !exclusive(c)
+  return !c.closed && !c.closing && !c.cancelling && !c.lease && !c.releasing && !c.retiring && !c.loading && !exclusive(c)
 }
 
 function backlog(c, t) {
