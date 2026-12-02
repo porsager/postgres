@@ -26,6 +26,16 @@ export default [
     sql => sql`insert into şema.müşteri ${ sql({ a: 1 }) }`,
     'insert into şema.müşteri ("a")values($1)', [1]
   ],
+  [
+    'Insert object in merge',
+    sql => sql`merge into x using y on x.id = y.id when not matched then insert ${ sql({ a: 1 }) }`,
+    'merge into x using y on x.id = y.id when not matched then insert ("a")values($1)', [1]
+  ],
+  [
+    'Update and insert objects in merge',
+    sql => sql`merge into x using y on x.id = y.id when matched then update set ${ sql({ a: 1 }) } when not matched then insert ${ sql({ a: 2 }) }`,
+    'merge into x using y on x.id = y.id when matched then update set "a"=$1 when not matched then insert ("a")values($2)', [1, 2]
+  ],
   ['Update object', sql => sql`update x set ${ sql({ a: 1, b: 2 }) } where id = ${ 3 }`, 'update x set "a"=$1,"b"=$2 where id = $3', [1, 2, 3]],
   ['Update picked columns', sql => sql`update x set ${ sql({ a: 1, b: 2 }, ['a']) }`, 'update x set "a"=$1', [1]],
   ['In list', sql => sql`select 1 where x in ${ sql([1, 2]) }`, 'select 1 where x in ($1,$2)', [1, 2]],

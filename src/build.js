@@ -198,6 +198,8 @@ function context(sql) {
         return clauses[word]
       if (word === 'into')
         return insert_into(words, sql, i) ? 'insert' : null
+      if (word === 'insert' && !words.length)
+        return 'insert'
       if (word && bare && operators.has(word))
         return null
       if (word === 'end')
