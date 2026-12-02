@@ -751,7 +751,7 @@ export function Connection(ready, options, events) {
     if (!done) {
       destroy(Errors.generic(
         'CANCEL_UNANSWERED',
-        'The server did not confirm a cancel request in time, so the connection was closed rather than let the cancel reach a later query'
+        'The server did not close a cancel request in time, so the connection was closed rather than reused'
       ))
     } else if (!connection.cancelling) {
       release()
