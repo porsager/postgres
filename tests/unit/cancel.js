@@ -96,3 +96,64 @@ t('Cursor async iterator clears query_timeout timer and abort listener on comple
   await done
   return ['1,true,0', rows.length + ',' + removed + ',' + clock.pending]
 })
+
+function late(clock, server, ms, opened = []) {
+  return () => {
+    const socket = server.socket()
+        , end = socket.end
+    opened.push(socket)
+    socket.end = data => data && data.length === 16 && Buffer.from(data).readInt32BE(4) === 80877102
+      ? (opened.pop(), ms === Infinity || clock.timers.setTimeout(() => end.call(socket, data), ms), socket)
+      : end.call(socket, data)
+    return socket
+  }
+}
+
+t('A cancel that reaches the server after its query finished does not cancel the next query', async() => {
+  const outcomes = []
+  for (const how of ['signal', 'cancel', 'query_timeout', 'batch']) {
+    const clock = Clock()
+        , server = Server({ clock, random: Random(1), delay: 0, split: 0 })
+        , sql = postgres({
+          host: 'sim', port: 5432, user: 'sim', database: 'sim', max: 1, fetch_types: false,
+          max_lifetime: 0, idle_timeout: 0, query_timeout: how === 'query_timeout' ? 0.2 : 0, timers: clock.timers,
+          socket: late(clock, server, 100)
+        })
+        , ac = new AbortController()
+        , slow = 'select 1 as id, 0 as scope sleep(250)'
+        , first = how === 'batch' ? sql.batch([sql.unsafe(slow)]) : sql.unsafe(slow).signal(ac.signal)
+
+    clock.timers.setTimeout(() => how === 'signal' ? ac.abort() : first.cancel(), 200)
+    const outcome = first.then(() => 'ran', e => e.code)
+        .then(async x => [x, await sql`select 2 as id, 0 as scope sleep(100)`.then(() => 'ran', e => e.code)])
+    await clock.run(1000)
+    outcomes.push(how + ' ' + (await outcome).join(' '))
+    sql.end({ timeout: 0 })
+    await clock.run(2000)
+  }
+  return [
+    'signal ran ran,cancel ran ran,query_timeout ran ran,batch ran ran',
+    outcomes.join()
+  ]
+})
+
+t('A cancel the server never closes retires its connection, and the next query runs on a new one', async() => {
+  const clock = Clock()
+      , server = Server({ clock, random: Random(1), delay: 0, split: 0 })
+      , opened = []
+      , sql = postgres({
+        host: 'sim', port: 5432, user: 'sim', database: 'sim', max: 1, fetch_types: false,
+        max_lifetime: 0, idle_timeout: 0, cancel_timeout: 0.1, timers: clock.timers,
+        socket: late(clock, server, Infinity, opened)
+      })
+      , first = sql`select 1 as id, 0 as scope sleep(50)`
+
+  clock.timers.setTimeout(() => first.cancel(), 20)
+  const outcome = first.then(() => 'ran', e => e.code)
+      .then(async x => [x, await sql`select 2 as id, 0 as scope`.then(() => 'ran', e => e.code)])
+  await clock.run(1000)
+  const result = [...await outcome, opened.length, opened[0].destroyed]
+  sql.end({ timeout: 0 })
+  await clock.run(2000)
+  return ['ran,ran,2,true', result.join()]
+})
