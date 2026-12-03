@@ -539,12 +539,14 @@ function rename(x, fn) {
   return out
 }
 
-function createJsonTransform(fn) {
-  jsonTransform.keys = true
+export function createJsonTransform(fn, arrays) {
+  jsonTransform.keys = fn
   return jsonTransform
 
   function jsonTransform(x, column) {
-    return typeof x === 'object' && x !== null && [114, 199, 3802, 3807].includes(column.type) // json, json[], jsonb, jsonb[]
+    return typeof x === 'object' && x !== null && (
+      column.type === 114 || column.type === 3802 || arrays && (column.type === 199 || column.type === 3807)
+    )
       ? Array.isArray(x)
         ? x.map(x => jsonTransform(x, column))
         : Object.entries(x).reduce((acc, [k, v]) => Object.assign(acc, { [fn(k)]: jsonTransform(v, column) }), {})

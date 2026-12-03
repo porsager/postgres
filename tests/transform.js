@@ -63,13 +63,22 @@ t('Transform nested json in arrays', async() => {
   return ['aBcD', (await sql`select '[{"a_b":1},{"c_d":2}]'::jsonb as x`)[0].x.map(Object.keys).join('')]
 })
 
-t('Transform json in json[] and jsonb[] columns', async() => {
+t('Transform json in json[] and jsonb[] columns with json: true', async() => {
+  const sql = postgres({
+    ...options,
+    transform: { ...postgres.camel, json: true }
+  })
+  const [x] = await sql`select array['{"a_b":1}'::json] as json, array['{"c_d":2}'::jsonb] as jsonb`
+  return ['aB cD', Object.keys(x.json[0]) + ' ' + Object.keys(x.jsonb[0])]
+})
+
+t('Keep json keys in json[] and jsonb[] columns without json: true', async() => {
   const sql = postgres({
     ...options,
     transform: postgres.camel
   })
   const [x] = await sql`select array['{"a_b":1}'::json] as json, array['{"c_d":2}'::jsonb] as jsonb`
-  return ['aB cD', Object.keys(x.json[0]) + ' ' + Object.keys(x.jsonb[0])]
+  return ['a_b c_d', Object.keys(x.json[0]) + ' ' + Object.keys(x.jsonb[0])]
 })
 
 t('Transform json keys ending with an underscore', async() => {

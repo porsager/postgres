@@ -12,7 +12,8 @@ import {
   kebab,
   fromPascal,
   fromCamel,
-  fromKebab
+  fromKebab,
+  createJsonTransform
 } from './types.js'
 
 import { Identifier, Builder, escapeIdentifier } from './build.js'
@@ -683,7 +684,9 @@ function parseTransform(x) {
       to: x.column && x.column.to
     },
     value: {
-      from: x.json === false && value && value.keys ? undefined : value,
+      from: value && value.keys
+        ? x.json === false ? undefined : x.json === true ? createJsonTransform(value.keys, true) : value
+        : value,
       to: x.value && x.value.to
     },
     row: {
