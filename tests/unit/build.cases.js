@@ -249,5 +249,6 @@ export default [
   ],
   ['Select helper after an in expression', sql => sql`select a in (1, 2) as b, ${ sql({ c: 1 }) }`, 'select a in (1, 2) as b, $1 as "c"', [1]],
   ['In list after an in comparison and a line comment', sql => sql`select 1 where a in -- ids\n ${ sql([1, 2]) }`, 'select 1 where a in -- ids\n ($1,$2)', [1, 2]],
-  ['Left join after a function stays identifiers', sql => sql`select * from t left join ${ sql('u') } on true`, 'select * from t left join "u" on true', []]
+  ['Left join after a function stays identifiers', sql => sql`select * from t left join ${ sql('u') } on true`, 'select * from t left join "u" on true', []],
+  ['Select helper after a column named constructor', sql => sql`select a as constructor, ${ sql({ b: 1 }) } from t`, 'select a as constructor, $1 as "b" from t', [1]]
 ]

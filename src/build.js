@@ -127,7 +127,7 @@ function call(first, rest, o) {
   ).join(',')
 }
 
-const clauses = { in: 'in', values: 'values', select: 'select', returning: 'select', set: 'update', distinct: 'select' }
+const clauses = Object.assign(Object.create(null), { in: 'in', values: 'values', select: 'select', returning: 'select', set: 'update', distinct: 'select' })
     , stops = new Set([
       'from', 'where', 'on', 'to', 'join', 'group', 'order', 'by', 'having', 'limit', 'offset', 'union',
       'intersect', 'except', 'using', 'with', 'table', 'grant', 'revoke', 'delete', 'update', 'conflict',
@@ -138,7 +138,7 @@ const clauses = { in: 'in', values: 'values', select: 'select', returning: 'sele
       'and', 'or', 'not', 'is', 'like', 'ilike', 'between', 'case', 'when', 'then', 'else', 'exists', 'in'
     ])
     , calls = new Set(['left', 'right', 'filter', 'over'])
-    , compounds = { from: ['distinct'], to: ['similar'], group: ['within'], distinct: ['is', 'not'] }
+    , compounds = Object.assign(Object.create(null), { from: ['distinct'], to: ['similar'], group: ['within'], distinct: ['is', 'not'] })
 
 function helper(before, x, o) {
   const kind = context(before)
@@ -204,7 +204,6 @@ function context(sql) {
         if (words.length !== 1 && (words.length !== 3 || words[1] !== 'as'))
           return null
         expectInsert = true
-        continue
       }
       if (word === 'insert' && !words.length)
         return 'insert'
@@ -214,7 +213,7 @@ function context(sql) {
         ends++
       else if (word === 'case' && !ends--)
         return null
-      if (word && stops.has(word) && !(calls.has(word) && following(sql, end) === '(') && !compound(word, sql, i, end))
+      if (word && !expectInsert && stops.has(word) && !(calls.has(word) && following(sql, end) === '(') && !compound(word, sql, i, end))
         return null
       word && words.push(word)
       bare = false
@@ -278,9 +277,9 @@ function isWord(x) {
   return x >= 'a' ? x <= 'z' || x >= '\x80' : x >= 'A' ? x <= 'Z' || x === '_' : x >= '0' ? x <= '9' : x === '$'
 }
 
-// The words of `is [not] distinct from`, `similar to`, `within group` and `with time zone`
 function compound(word, sql, i, end) {
-  return (compounds[word] || []).includes(previous(sql, i))
+  const x = compounds[word]
+  return x && x.includes(previous(sql, i))
     || word === 'with' && /^\s+time\s+zone\b/i.test(sql.slice(end))
 }
 

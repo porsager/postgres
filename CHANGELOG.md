@@ -8,6 +8,10 @@
 
 ### Fixed
 
+- **A helper in a `set` or select list is found after `is distinct from`, `similar to`, `within group` and `with time zone`** (#1374). Their `from`, `to`, `group` and `with` ended the search like the clauses they share a word with, so building the query threw.
+- **An insert helper works in a `merge`** (#1373). `when not matched then insert ${ sql({ a: 1 }) }` builds the column list and values.
+- **An insert helper works with a comment between `insert` and `into`** (#1376).
+- **A column named like an `Object` property, such as `constructor`, no longer breaks a helper after it.** `select a as constructor, ${ sql({ b: 1 }) }` threw, as the word was looked up on a plain object.
 - **A connection waits for a cancel request's connection to close before sending its next query** (#1379). Previously, if a canceled query finished while its cancel request was still in flight, postgres.js moved on to the next query and the late cancel could abort that unrelated query with `57014`. Connections now hold further writes until the server closes the cancel connection (routing other work to other pooled connections meanwhile), and close the connection instead of reusing it if a sent cancel isn't closed within `cancel_timeout`.
 - **An insert helper after a table name with non-ASCII letters builds the insert** (#1369). Reading back from a helper treated only ASCII letters as part of a name, so `insert into müşteri ${ sql({ a: 1 }) }` didn't find the table and building the query threw. Like PostgreSQL, any non-ASCII character now counts as part of a name.
 - **A copy read that fails with its first rows rejects its pipeline instead of crashing the process** (#1370). When the error arrived together with the copy's start, the readable was destroyed before your code had it, so its `error` had no listener. It now errors a turn later, once it has been handed over.
