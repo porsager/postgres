@@ -121,6 +121,16 @@ t('String array', async() =>
   ['123', (await sql`select ${ '{1,2,3}' }::int[] as x`)[0].x.join('')]
 )
 
+t('Decode escape-formatted bytea values and arrays', async() => [
+  '41425c00017fff|41425c00017fff|',
+  await sql.begin(async tx => {
+    await tx`set local bytea_output = 'escape'`
+    const [row] = await tx`select decode('41425c00017fff', 'hex') as scalar,
+      array[decode('41425c00017fff', 'hex'), decode('', 'hex')] as parts`.simple()
+    return [row.scalar, ...row.parts].map(x => x.toString('hex')).join('|')
+  })
+])
+
 t('Array of Integer', async() =>
   [3, (await sql`select ${ [1, 2, 3] }::int[] as x`)[0].x[2]]
 )
