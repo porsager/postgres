@@ -33,7 +33,16 @@ export const types = {
   json: { to: 114, from: [114, 3802], serialize: x => JSON.stringify(x), parse: json },
   boolean: { to: 16, from: [16], serialize: x => x === true ? 't' : 'f', parse: bool },
   date: { to: 1184, from: [1082, 1114, 1184], serialize: serializeDate, parse: null },
-  bytea: { to: 17, from: [17], serialize: x => '\\x' + Buffer.from(x).toString('hex'), parse: x => Buffer.from(x.slice(2), 'hex') }
+  bytea: { to: 17, from: [17], serialize: x => '\\x' + Buffer.from(x).toString('hex'), parse: parseBytea }
+}
+
+function parseBytea(x) {
+  if (x.startsWith('\\x'))
+    return Buffer.from(x.slice(2), 'hex')
+
+  return Buffer.from(x.replace(/\\(?:\\|[0-3][0-7]{2})/g, escape =>
+    escape.length === 2 ? '\\' : String.fromCharCode(parseInt(escape.slice(1), 8))
+  ), 'latin1')
 }
 
 const dates = { 1082: parseDate, 1114: parseTimestamp, 1184: parseTimestamptz }
