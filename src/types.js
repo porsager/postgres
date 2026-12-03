@@ -8,7 +8,7 @@ const number = x => +x
 
 const temporals = new Map([
   ['Temporal.Instant', [1184, x => years(x.toString())]],
-  ['Temporal.ZonedDateTime', [1184, x => years(x.toString({ timeZoneName: 'never', calendarName: 'never' }))]],
+  ['Temporal.ZonedDateTime', [1184, x => years(x.toPlainDateTime().toString({ calendarName: 'never' }) + x.offset)]],
   ['Temporal.PlainDateTime', [1114, x => years(x.toString({ calendarName: 'never' }))]],
   ['Temporal.PlainDate', [1082, x => years(x.toString({ calendarName: 'never' }))]],
   ['Temporal.PlainTime', [1083, x => x.toString()]],
