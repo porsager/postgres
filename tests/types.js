@@ -350,6 +350,16 @@ t('Date with an offset in seconds', async() => {
   return ['1850-06-15T12:30:00.000Z,0050-06-15T12:30:00.000Z', x.toISOString() + ',' + y.toISOString(), await sql.end()]
 })
 
+typeof Temporal === 'object' && t('Temporal ZonedDateTime round-trips a seconds offset', async() => {
+  const paris = Temporal.ZonedDateTime.from('1850-06-15T12:30:00[Europe/Paris]')
+      , newYork = Temporal.ZonedDateTime.from('1850-06-15T12:30:00.123456[America/New_York]')
+      , [{ x, y }] = await sql`
+        select ${ paris }::timestamptz = '1850-06-15 12:20:39+00'::timestamptz as x,
+               ${ newYork }::timestamptz = '1850-06-15 17:26:02.123456+00'::timestamptz as y
+      `
+  return ['true,true', [x, y].join(',')]
+})
+
 t('Domain type wrapping an array resolves to the base type serializer, for a domain made before the pool starts', async() => {
   await sql`drop domain if exists pg_test_domain_array cascade`
   await sql`create domain pg_test_domain_array as text[]`
