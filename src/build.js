@@ -155,6 +155,7 @@ function context(sql) {
     , expectInsert = false
     , cuts
     , cut
+    , spans
 
   const dashes = []
   for (let j = sql.indexOf('--'); j > -1; j = sql.indexOf('--', j + 2))
@@ -165,7 +166,10 @@ function context(sql) {
 
   while (i >= 0) {
     const c = sql[i]
-    if (c === ')') {
+    if ((c === '\'' || c === '$') && (spans || (spans = quoted(sql))).has(i)) {
+      bare = false
+      i = spans.get(i) - 1
+    } else if (c === ')') {
       depth++
       bare = false
       i--
@@ -253,14 +257,31 @@ function following(sql, i) {
   return sql[i]
 }
 
-function comments(sql, end) {
+function quoted(sql) {
+  const xs = new Map()
+  if (/[eE]'|\$\D/.test(sql))
+    comments(sql, sql.length, xs)
+  return xs
+}
+
+const dollar = /\$(?:[A-Za-z_\x80-\uffff][\w\x80-\uffff]*)?\$/y
+
+function comments(sql, end, spans) {
   const xs = []
-  for (let i = 0, c, n; i < end; i++) {
+  for (let i = 0, c, n, s, m; i < end; i++) {
     c = sql.charCodeAt(i)
     if (c === 45 && sql.charCodeAt(i + 1) === 45) {
       xs.push(i)
       i = sql.indexOf('\n', i)
       i < 0 && (i = end)
+    } else if (c === 39 && (sql[i - 1] === 'e' || sql[i - 1] === 'E') && !isWord(sql[i - 2] || ' ')) {
+      for (s = i++; i < end && (sql[i] !== '\'' || sql[i + 1] === '\''); i++)
+        (sql[i] === '\\' || sql[i] === '\'') && i++
+      spans && spans.set(i, s - 1)
+    } else if (c === 36 && !isWord(sql[i - 1] || ' ') && (dollar.lastIndex = i, m = dollar.exec(sql))) {
+      s = i
+      i = sql.indexOf(m[0], i + m[0].length)
+      i < 0 ? (i = end) : (i += m[0].length - 1, spans && spans.set(i, s))
     } else if (c === 39 || c === 34) {
       i = sql.indexOf(sql[i], i + 1)
       i < 0 && (i = end)
