@@ -257,6 +257,23 @@ t('Serialize arrays with the element serializer', async() => [
   serialize(1000, [true, false, null])
 ])
 
+t('Serialize missing array elements with the undefined transform', async() => {
+  const values = new Array(2)
+      , serialize = Types({ transform: { undefined: null } }).serializer(1009)
+  values[1] = 'row'
+  return ['{NULL,"row"}|{{NULL,"row"},{"a","b"}}', serialize(values) + '|' + serialize([values, ['a', 'b']])]
+})
+
+t('Reject missing array elements without an undefined transform', async() => {
+  const values = new Array(2)
+  values[1] = 'row'
+  try {
+    return ['UNDEFINED_VALUE', serialize(1009, values)]
+  } catch (error) {
+    return ['UNDEFINED_VALUE', error.code]
+  }
+})
+
 t('Array round trip keeps NULL and "NULL" apart', async() => [
   '[string:NULL,null,string:a]',
   show(parse(1009, serialize(1009, ['NULL', null, 'a'])))
