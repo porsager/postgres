@@ -72,6 +72,26 @@ export default [
     'select \'a\\\' as c, $1 as "d"', [1]
   ],
   [
+    'Update object after an escape string holding $$',
+    sql => sql`update x set c = E'a$$b\\'c', ${ sql({ d: 1 }) }`,
+    'update x set c = E\'a$$b\\\'c\', "d"=$1', [1]
+  ],
+  [
+    'Update object after a dollar quoted string holding E\'',
+    sql => sql`update x set c = $$E'x$$, ${ sql({ d: 1 }) }`,
+    'update x set c = $$E\'x$$, "d"=$1', [1]
+  ],
+  [
+    'Update object after nested dollar quote tags',
+    sql => sql`update x set c = $a$ $b$ ' $b$ $a$, ${ sql({ d: 1 }) }`,
+    'update x set c = $a$ $b$ \' $b$ $a$, "d"=$1', [1]
+  ],
+  [
+    'Update object after a parameter and a dollar quoted quote',
+    sql => sql`update x set c = ${ 'v' } || $$'$$, ${ sql({ d: 1 }) }`,
+    'update x set c = $1 || $$\'$$, "d"=$2', ['v', 1]
+  ],
+  [
     'Insert object in merge',
     sql => sql`merge into x using y on x.id = y.id when not matched then insert ${ sql({ a: 1 }) }`,
     'merge into x using y on x.id = y.id when not matched then insert ("a")values($1)', [1]
