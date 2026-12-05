@@ -401,18 +401,21 @@ export function parseArray(x, parse, delimiter = ',') {
 }
 
 export function serializeArray(xs, serialize = string, delimiter = ',', undefinedValue) {
-  return '{' + xs.map(x => {
+  const items = new Array(xs.length)
+  for (let i = 0; i < items.length; i++) {
+    let x = xs[i]
     const typed = x instanceof Parameter
     typed && (x = x.value)
     x === undefined && (x = undefinedValue)
     if (x === undefined)
       throw Errors.generic('UNDEFINED_VALUE', 'Undefined values are not allowed')
-    return Array.isArray(x) && !typed
+    items[i] = Array.isArray(x) && !typed
       ? serializeArray(x, serialize, delimiter, undefinedValue)
       : x === null
         ? 'NULL'
         : '"' + ('' + serialize(x)).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'
-  }).join(delimiter) + '}'
+  }
+  return '{' + items.join(delimiter) + '}'
 }
 
 function serializeDate(x) {
