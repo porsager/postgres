@@ -222,3 +222,52 @@ t('Aborting a described query behind a long head query does not close the connec
   await clock.run(1100)
   return ['head ran', result.join()]
 })
+
+t('Aborting a query while it is being described cancels it on the server and keeps 57014', async() => {
+  const message = (type, body) => {
+    const head = Buffer.alloc(5)
+    head.write(type, 0)
+    head.writeInt32BE(body.length + 4, 1)
+    return Buffer.concat([head, body])
+  }
+  const ready = [
+    message('R', Buffer.from([0, 0, 0, 0])),
+    message('S', Buffer.from('server_version\x0016.0\x00')),
+    message('S', Buffer.from('client_encoding\x00UTF8\x00')),
+    message('S', Buffer.from('integer_datetimes\x00on\x00')),
+    message('K', Buffer.alloc(8)),
+    message('Z', Buffer.from('I'))
+  ]
+  const canceled = message('E', Buffer.from('SERROR\x00C57014\x00Mcanceling statement due to user request\x00\x00'))
+  let main = null
+      , cancels = 0
+  const server = net.createServer(socket => {
+    let started = false
+    socket.on('data', data => {
+      if (data.length >= 8 && data.readInt32BE(4) === 80877102) {
+        cancels++
+        main && main.write(Buffer.concat([canceled, message('Z', Buffer.from('I'))]))
+        return socket.end()
+      }
+
+      if (started || data.length < 8)
+        return
+
+      started = true
+      main = socket
+      socket.write(Buffer.concat(ready))
+    })
+    socket.on('error', () => {})
+  })
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  const sql = postgres({
+    host: '127.0.0.1', port: server.address().port, max: 1, fetch_types: false, cancel_timeout: 0.5
+  })
+  const ac = new AbortController()
+  const settled = sql`select ${ 'a' } as a`.signal(ac.signal).then(() => 'ran', e => e.code)
+  setTimeout(() => ac.abort(), 100)
+  const result = await Promise.race([settled, new Promise(r => setTimeout(() => r('hung'), 2000))])
+  sql.end({ timeout: 0 }).catch(() => {})
+  server.close()
+  return ['57014,1', result + ',' + cancels]
+})
