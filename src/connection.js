@@ -684,7 +684,7 @@ export function Connection(ready, options, events) {
       return Promise.resolve()
 
     if (x.describing && (x === sent[0] || !query.timedOut))
-      return (x.halted = Errors.generic('57014', 'canceling statement due to user request'), Promise.resolve())
+      return (x === sent[0] && expect(x), x.halted = Errors.generic('57014', 'canceling statement due to user request'), Promise.resolve())
 
     if (x === sent[0] && x.completed)
       return (expect(x), Promise.resolve())
