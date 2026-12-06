@@ -1,3 +1,4 @@
+import net from 'node:net'
 import { t } from '../test.js'
 import postgres from '../../src/index.js'
 import { Clock, Random } from '../sim/net.js'
@@ -156,4 +157,68 @@ t('A cancel the server never closes retires its connection, and the next query r
   sql.end({ timeout: 0 })
   await clock.run(2000)
   return ['ran,ran,2,true', result.join()]
+})
+
+t('query_timeout settles a query the server never answered while it was being described', async() => {
+  const message = (type, body) => {
+    const head = Buffer.alloc(5)
+    head.write(type, 0)
+    head.writeInt32BE(body.length + 4, 1)
+    return Buffer.concat([head, body])
+  }
+  const key = Buffer.alloc(8)
+  const server = net.createServer(socket => {
+    let started = false
+    socket.on('data', data => {
+      if (started || data.length < 8)
+        return
+
+      started = data.readInt32BE(4) !== 80877102
+      started && socket.write(Buffer.concat([
+        message('R', Buffer.from([0, 0, 0, 0])),
+        message('S', Buffer.from('server_version\x0016.0\x00')),
+        message('S', Buffer.from('client_encoding\x00UTF8\x00')),
+        message('S', Buffer.from('integer_datetimes\x00on\x00')),
+        message('K', key),
+        message('Z', Buffer.from('I'))
+      ]))
+    })
+    socket.on('error', () => {})
+  })
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  const sql = postgres({
+    host: '127.0.0.1', port: server.address().port, max: 1, fetch_types: false,
+    query_timeout: 0.2, cancel_timeout: 0.1
+  })
+  const result = await Promise.race([
+    sql`select ${ 'a' } as a`.then(() => 'ran', e => e.code + ',' + (e.cause && e.cause.code)),
+    new Promise(r => setTimeout(() => r('hung'), 2000))
+  ])
+  sql.end({ timeout: 0 }).catch(() => {})
+  server.close()
+  return ['QUERY_TIMEOUT,CANCEL_UNANSWERED', result]
+})
+
+t('Aborting a described query behind a long head query does not close the connection', async() => {
+  const clock = Clock()
+      , server = Server({ clock, random: Random(1), delay: 0, split: 0 })
+      , sql = postgres({
+        host: 'sim', port: 5432, user: 'sim', database: 'sim', max: 1, prepare: true, fetch_types: false,
+        connect_timeout: 2, max_lifetime: 0, idle_timeout: 0, cancel_timeout: 0.1, timers: clock.timers,
+        socket: () => server.socket()
+      })
+      , ac = new AbortController()
+      , result = []
+
+  sql`select ${ 1 }::int as id, ${ 0 }::int as scope`.catch(() => {})
+  await clock.run(100)
+  sql`select ${ 2 }::int as id, ${ 0 }::int as scope sleep(${ 500 }::int)`.then(() => result.push('head ran'), e => result.push(e.code))
+  await clock.run(110)
+  sql`select ${ 'a' } as a`.signal(ac.signal).catch(() => {})
+  await clock.run(120)
+  ac.abort()
+  await clock.run(1000)
+  sql.end({ timeout: 0 }).catch(() => {})
+  await clock.run(1100)
+  return ['head ran', result.join()]
 })

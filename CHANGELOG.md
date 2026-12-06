@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- **`query_timeout` settles a query whose describe the server never answers** (#1384). A query with string or number parameters is described the first time a connection runs it, and canceling it then did not start the `cancel_timeout` clock, so if the server went silent the promise never settled. It now rejects with `QUERY_TIMEOUT` and cause `CANCEL_UNANSWERED`, like any other canceled query.
 - **A helper in a `set` or select list is found after `is distinct from`, `similar to`, `within group` and `with time zone`** (#1374). Their `from`, `to`, `group` and `with` ended the search like the clauses they share a word with, so building the query threw.
 - **An insert helper works in a `merge`** (#1373). `when not matched then insert ${ sql({ a: 1 }) }` builds the column list and values.
 - **An insert helper works with a comment between `insert` and `into`** (#1376).
