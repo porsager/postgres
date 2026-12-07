@@ -2010,7 +2010,7 @@ An insert or update helper was given an empty object or an empty list of columns
 ##### BATCH_NOT_ARRAY / BATCH_NOT_QUERY / BATCH_EXECUTED / BATCH_UNSUPPORTED
 > sql.batch takes an array of queries
 
-[`sql.batch`](#batches) was given something it can not send. `BATCH_NOT_ARRAY`: the argument is not an array. `BATCH_NOT_QUERY`: an item is not a query made with `sql`, such as a string, or what `.readable()`, `.writable()` or `.cursor()` without a callback return. `BATCH_EXECUTED`: an item has already run, because it was awaited, is a `.forEach()`, which starts at once, or was in another batch. `BATCH_UNSUPPORTED`: an item is a `.describe()`, a `.cursor(fn)`, a `sql.file` query or another `sql.batch`. The message names the position of the item. These are thrown by the `sql.batch()` call itself, before anything is sent, so `sql.batch(queries).catch(...)` does not catch them; `await` it inside `try`.
+[`sql.batch`](#batches) was given something it can not send. `BATCH_NOT_ARRAY`: the argument is not an array. `BATCH_NOT_QUERY`: an item is not a query made with `sql`, such as a string, or what `.readable()`, `.writable()` or `.cursor()` without a callback return. `BATCH_EXECUTED`: an item has already run, because it was awaited, is a `.forEach()`, which starts at once, was in another batch, or is listed twice in the same one. `BATCH_UNSUPPORTED`: an item is a `.describe()`, a `.cursor(fn)`, a `sql.file` query or another `sql.batch`. The message names the position of the item. These are thrown by the `sql.batch()` call itself, before anything is sent, so `sql.batch(queries).catch(...)` does not catch them; `await` it inside `try`.
 
 ##### CONNECT_TIMEOUT
 > write CONNECT_TIMEOUT host:port

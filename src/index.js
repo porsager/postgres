@@ -137,11 +137,15 @@ function Postgres(a, b) {
       if (!Array.isArray(queries))
         throw Errors.generic('BATCH_NOT_ARRAY', 'sql.batch takes an array of queries')
 
+      const seen = new Set()
       queries.forEach((x, i) => {
         if (!(x instanceof Query))
           throw Errors.generic('BATCH_NOT_QUERY', 'Item ' + i + ' of the batch is not a query')
         if (x.executed)
           throw Errors.generic('BATCH_EXECUTED', 'Item ' + i + ' of the batch has already run')
+        if (seen.has(x))
+          throw Errors.generic('BATCH_EXECUTED', 'Item ' + i + ' of the batch is listed twice')
+        seen.add(x)
         if (x.cursorFn || x.cursorRows || x.streaming || x.forEachFn || x.onlyDescribe || !x.strings.length)
           throw Errors.generic('BATCH_UNSUPPORTED', 'Item ' + i + ' of the batch is a cursor, stream, forEach, describe, file or batch')
       })
