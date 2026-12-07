@@ -147,6 +147,27 @@ t('sql.batch rejects a sql.file query and a nested batch instead of sending them
   return ['BATCH_UNSUPPORTED 1,BATCH_UNSUPPORTED 1,BATCH_UNSUPPORTED 1', errors.join()]
 })
 
+t('sql.batch rejects a query listed twice, and leaves the others to run on their own', async() => {
+  const sql = postgres({ ...options, max: 1 })
+  const a = sql`select 1 as x`
+  const b = sql`select 2 as x`
+  let code
+  try {
+    sql.batch([a, b, a])
+  } catch (e) {
+    code = e.code
+  }
+  const [[x], [y], [[z]]] = await Promise.all([a, b, sql.batch([sql`select 3 as x`])])
+  const settled = await Promise.race([
+    sql.begin(tx => {
+      const c = tx`select 4 as x`
+      return tx.batch([c, c])
+    }).then(() => 'ran', e => e.code),
+    delay(500).then(() => 'never settled')
+  ])
+  return ['BATCH_EXECUTED 1 2 3 BATCH_EXECUTED', [code, x.x, y.x, z.x, settled].join(' '), await sql.end({ timeout: 0 })]
+})
+
 t('Cancelling a batch rejects it and leaves the connection usable', async() => {
   const sql = postgres({ ...options, max: 1 })
   const batch = sql.batch([sql`select pg_sleep(1)`, sql`select ${ 1 }::int as x`])
