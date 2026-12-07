@@ -240,7 +240,7 @@ t('Aborting a query while it is being described cancels it on the server and kee
   ]
   const canceled = message('E', Buffer.from('SERROR\x00C57014\x00Mcanceling statement due to user request\x00\x00'))
   let main = null
-      , cancels = 0
+    , cancels = 0
   const server = net.createServer(socket => {
     let started = false
     socket.on('data', data => {
