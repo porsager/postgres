@@ -1,6 +1,6 @@
 import net from 'net'
 import { t } from './test.js'
-import { postgres, sql, options, delay } from './setup.js'
+import { postgres, sql, options, delay, rel } from './setup.js'
 
 const count = async sql => (await sql`select count(*)::int as n from test`)[0].n
 
@@ -133,6 +133,18 @@ t('sql.batch rejects things that are not queries, and queries that already ran',
     }
   }
   return ['BATCH_NOT_ARRAY,BATCH_NOT_QUERY,BATCH_EXECUTED', errors.join()]
+})
+
+t('sql.batch rejects a sql.file query and a nested batch instead of sending them unread', async() => {
+  const errors = []
+  for (const x of [sql.file(rel('select.sql')), sql.file(rel('missing.sql')), sql.batch([sql`select 1`])]) {
+    try {
+      sql.batch([sql`select 1`, x])
+    } catch (e) {
+      errors.push(e.code + ' ' + /Item (\d+)/.exec(e.message)[1])
+    }
+  }
+  return ['BATCH_UNSUPPORTED 1,BATCH_UNSUPPORTED 1,BATCH_UNSUPPORTED 1', errors.join()]
 })
 
 t('Cancelling a batch rejects it and leaves the connection usable', async() => {

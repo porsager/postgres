@@ -142,8 +142,8 @@ function Postgres(a, b) {
           throw Errors.generic('BATCH_NOT_QUERY', 'Item ' + i + ' of the batch is not a query')
         if (x.executed)
           throw Errors.generic('BATCH_EXECUTED', 'Item ' + i + ' of the batch has already run')
-        if (x.cursorFn || x.cursorRows || x.streaming || x.forEachFn || x.onlyDescribe)
-          throw Errors.generic('BATCH_UNSUPPORTED', 'Item ' + i + ' of the batch is a cursor, stream, forEach or describe')
+        if (x.cursorFn || x.cursorRows || x.streaming || x.forEachFn || x.onlyDescribe || !x.strings.length)
+          throw Errors.generic('BATCH_UNSUPPORTED', 'Item ' + i + ' of the batch is a cursor, stream, forEach, describe, file or batch')
       })
 
       const q = new Query([], [], handler, {})
