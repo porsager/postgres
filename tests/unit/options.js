@@ -124,6 +124,24 @@ t('A port list that does not match the hosts throws', async() => {
   return ['could not match 2 port numbers to 3 hosts', error]
 })
 
+t('user, password and dbname in the query of a url, as libpq reads them', async() => {
+  const url = 'postgres:///?host=/tmp&user=u&password=p%40ss&dbname=db'
+  return [
+    JSON.stringify([['/tmp'], [5432], 'u', 'p@ss', 'db', '/tmp/.s.PGSQL.5432']) + ' application_name',
+    parsed(url) + ' ' + Object.keys(postgres(url, { max: 1 }).options.connection)
+  ]
+})
+
+t('user, password and dbname in the query override the rest of a url', async() => [
+  JSON.stringify([['h'], [5432], 'b', 'q', 'two', null]),
+  parsed('postgres://a:p@h/one?user=b&password=q&dbname=two')
+])
+
+t('Options override user, password and dbname in the query of a url', async() => [
+  JSON.stringify([['h'], [5432], 'o', 'op', 'odb', null]),
+  parsed('postgres://h?user=u&password=p&dbname=d', { user: 'o', password: 'op', database: 'odb' })
+])
+
 t('disable and false in the query of a url turn an option off', async() => {
   const x = postgres('postgres://u@h/db?prepare=false&ssl=disable&fetch_types=false', { max: 1 }).options
   return ['false false false', [x.prepare, x.ssl, x.fetch_types].join(' ')]
