@@ -360,7 +360,7 @@ t('Date with an offset in seconds', async() => {
   return ['1850-06-15T12:30:00.000Z,0050-06-15T12:30:00.000Z', x.toISOString() + ',' + y.toISOString(), await sql.end()]
 })
 
-typeof Temporal === 'object' && t('Temporal ZonedDateTime round-trips a seconds offset', async() => {
+temporal && t('Temporal ZonedDateTime round-trips a seconds offset', async() => {
   const paris = Temporal.ZonedDateTime.from('1850-06-15T12:30:00[Europe/Paris]')
       , newYork = Temporal.ZonedDateTime.from('1850-06-15T12:30:00.123456[America/New_York]')
       , [{ x, y }] = await sql`
