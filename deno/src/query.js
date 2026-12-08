@@ -13,7 +13,7 @@ export class Query extends Promise {
       reject = b
     })
 
-    this.tagged = Array.isArray(strings.raw)
+    this.tagged = Array.isArray(strings) && Array.isArray(strings.raw)
     this.strings = strings
     this.args = args
     this.handler = handler

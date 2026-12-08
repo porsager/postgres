@@ -109,7 +109,7 @@ function Postgres(a, b) {
     }
 
     function sql(strings, ...args) {
-      const query = strings && Array.isArray(strings.raw)
+      const query = Array.isArray(strings) && Array.isArray(strings.raw)
         ? new Query(strings, args, handler, cancel)
         : typeof strings === 'string' && !args.length
           ? new Identifier(options.transform.column.to ? options.transform.column.to(strings) : strings)
@@ -282,7 +282,7 @@ function Postgres(a, b) {
       return result
 
       function savepoint(name, fn) {
-        if (name && Array.isArray(name.raw))
+        if (Array.isArray(name) && Array.isArray(name.raw))
           return savepoint(sql => sql.apply(sql, arguments))
 
         arguments.length === 1 && (fn = name, name = null)

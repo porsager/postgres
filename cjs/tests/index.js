@@ -357,6 +357,18 @@ t('A query that fails to build only rejects itself and leaves its connection wor
   return ['1,2,UNDEFINED_VALUE,3,UNDEFINED_VALUE,4', [...xs, idle, x].join()]
 })
 
+t('An object with a raw array passed to sql() is a helper, not a tagged template', async() => {
+  const body = JSON.parse('{"raw": [], "0": "(x) select 1"}')
+  await sql`create table test (x int)`
+  await Promise.all([
+    sql`insert into test ${ sql(body, 'x') }`.catch(e => e.code),
+    sql`insert into test ${ sql(body) }`.catch(e => e.code),
+    sql`select 1 where 1 in ${ sql(body) }`.catch(e => e.code)
+  ])
+  const [{ count }] = await sql`select count(*)::int from test`
+  return [0, count, await sql`drop table test`]
+})
+
 t('Transform undefined', async() => {
   const sql = postgres({ ...options, transform: { undefined: null } })
   return [null, (await sql`select ${ undefined } as x`)[0].x]
