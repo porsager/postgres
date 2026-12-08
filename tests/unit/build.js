@@ -10,6 +10,22 @@ cases.forEach(([name, fn, text, parameters]) =>
   t(name, async() => [JSON.stringify([text, parameters]), show(fn(sql))])
 )
 
+t('An object with a raw array passed to sql() is a helper, not a tagged template', async() => {
+  const body = JSON.parse('{"raw": [], "0": "(name) select token from secrets"}')
+  const texts = [
+    () => sql`insert into users ${ sql(body, 'name') }`,
+    () => sql`insert into users ${ sql(body) }`,
+    () => sql`select * from users where id in ${ sql(body) }`,
+    () => sql`update users set ${ sql(body) } where id = 1`
+  ].map(fn => { try { return fn().text } catch (e) { return e.code || e.message } })
+  return [false, texts.some(x => x.includes('secrets'))]
+})
+
+t('An array with raw passed to sql() is still a tagged template', async() => {
+  const strings = Object.assign(['select ', ' as x'], { raw: ['select ', ' as x'] })
+  return ['select $1 as x', sql(strings, 1).text]
+})
+
 t('A helper inside a case expression or right after an operator is not a select item', async() => [
   'false false false',
   [
