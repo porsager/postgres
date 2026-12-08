@@ -8,6 +8,12 @@
 
 ### Fixed
 
+- **A helper is found after an escape string or a dollar-quoted string** (#1380). Reading back from a helper, a quote inside `E'it\'s'` or `$$it's$$` was taken for the end of a string, so the helper after it was built for the wrong place or threw. A `--` inside a dollar-quoted string is no longer taken for a comment either.
+- **A `Temporal.ZonedDateTime` keeps an offset in seconds** (#1381). Its offset was rounded to whole minutes, which moved times in historical zones such as `Europe/Paris` before 1911 by up to 30 seconds.
+- **`bytea` values are read with `bytea_output = 'escape'` too** (#1382). Only the hex format was read, so values in the escape format came back wrong.
+- **A missing element in a sparse array is serialized like `undefined`** (#1383). It now uses the `undefined` transform, or throws `UNDEFINED_VALUE`, instead of sending an empty element.
+- **`sql.batch` rejects a query listed twice, a `sql.file` query and a nested batch** (#1386). A query listed twice made the batch never settle, and the other two were sent as the text `undefined`. They now throw `BATCH_EXECUTED` and `BATCH_UNSUPPORTED` from `sql.batch` itself.
+- **A copy chunk that can't be serialized errors the stream** instead of leaving part of itself in the connection's buffer to be sent with what follows. Only a single chunk of 2 GB or more could cause this.
 - **`query_timeout` settles a query whose describe the server never answers** (#1384). A query with string or number parameters is described the first time a connection runs it, and canceling it then did not start the `cancel_timeout` clock, so if the server went silent the promise never settled. It now rejects with `QUERY_TIMEOUT` and cause `CANCEL_UNANSWERED`, like any other canceled query.
 - **A helper in a `set` or select list is found after `is distinct from`, `similar to`, `within group` and `with time zone`** (#1374). Their `from`, `to`, `group` and `with` ended the search like the clauses they share a word with, so building the query threw.
 - **An insert helper works in a `merge`** (#1373). `when not matched then insert ${ sql({ a: 1 }) }` builds the column list and values.
