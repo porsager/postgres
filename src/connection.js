@@ -1397,7 +1397,13 @@ export function Connection(ready, options, events) {
   }
 
   function writeData(chunk, callback) {
-    p.copyData(out, chunk)
+    const mark = out.length
+    try {
+      p.copyData(out, chunk)
+    } catch (error) {
+      out.truncate(mark)
+      return callback(error)
+    }
     flush() ? callback() : (drained = callback)
   }
 
