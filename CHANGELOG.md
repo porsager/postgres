@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- **`user`, `password` and `dbname` in the query of a url are read as libpq reads them** (#1389). They were sent to the server as settings, so `?password=` was never used to authenticate, `?dbname=` didn't choose the database, and `?user=` reached the server but not the rest of the client, which then defaulted the database to your OS user name. The query overrides the rest of the url, and options override both.
 - **A query queued behind a described one resolves on Cloudflare Hyperdrive when the Worker loads the Node entry** (#1388). 4.1.1 made the next query wait for a described one only with the sockets of the `workerd` entry, so a bundle that resolves `postgres` to its Node entry, which connects with `node:net` under `nodejs_compat`, still pipelined it and hung as in #1319 once a request ran more queries than `max`. Every socket on Cloudflare Workers now waits.
 - **A helper is found after an escape string or a dollar-quoted string** (#1380). Reading back from a helper, a quote inside `E'it\'s'` or `$$it's$$` was taken for the end of a string, so the helper after it was built for the wrong place or threw. A `--` inside a dollar-quoted string is no longer taken for a comment either.
 - **A `Temporal.ZonedDateTime` keeps an offset in seconds** (#1381). Its offset was rounded to whole minutes, which moved times in historical zones such as `Europe/Paris` before 1911 by up to 30 seconds.
