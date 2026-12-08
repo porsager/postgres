@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- **A query queued behind a described one resolves on Cloudflare Hyperdrive when the Worker loads the Node entry** (#1388). 4.1.1 made the next query wait for a described one only with the sockets of the `workerd` entry, so a bundle that resolves `postgres` to its Node entry, which connects with `node:net` under `nodejs_compat`, still pipelined it and hung as in #1319 once a request ran more queries than `max`. Every socket on Cloudflare Workers now waits.
 - **A helper in a `set` or select list is found after `is distinct from`, `similar to`, `within group` and `with time zone`** (#1374). Their `from`, `to`, `group` and `with` ended the search like the clauses they share a word with, so building the query threw.
 - **An insert helper works in a `merge`** (#1373). `when not matched then insert ${ sql({ a: 1 }) }` builds the column list and values.
 - **An insert helper works with a comment between `insert` and `into`** (#1376).
