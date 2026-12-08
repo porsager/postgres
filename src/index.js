@@ -513,7 +513,7 @@ function parseOptions(a, b) {
       , query = [...url.url.searchParams].reduce((a, [b, c]) => (a[b] = c, a), {})
       , targets = hosts(o, query, url, env)
       , port = o.port || query.port || env.PGPORT || 5432
-      , user = o.user || o.username || url.url.username || env.PGUSERNAME || env.PGUSER || osUsername()
+      , user = o.user || o.username || query.user || url.url.username || env.PGUSERNAME || env.PGUSER || osUsername()
 
   o.no_prepare && (o.prepare = false)
   query.sslmode && (query.ssl = query.sslmode, delete query.sslmode)
@@ -554,9 +554,9 @@ function parseOptions(a, b) {
     host            : targets.map(x => x[0]),
     port            : ports(port, targets, o.port || query.port),
     path            : o.path || targets[0][0].indexOf('/') > -1 && targets[0][0] + '/.s.PGSQL.' + (targets[0][1] || String(port).split(',')[0]),
-    database        : o.database || o.db || (url.url.pathname || '').slice(1) || env.PGDATABASE || (typeof user === 'function' ? null : user),
+    database        : o.database || o.db || query.dbname || (url.url.pathname || '').slice(1) || env.PGDATABASE || (typeof user === 'function' ? null : user),
     user            : user,
-    pass            : o.pass || o.password || url.url.password || env.PGPASSWORD || '',
+    pass            : o.pass || o.password || query.password || url.url.password || env.PGPASSWORD || '',
     ...Object.entries(defaults).reduce(
       (acc, [k, d]) => {
         const fromEnv = k === 'ssl' && env.PGSSLMODE || env['PG' + k.toUpperCase()]
@@ -576,7 +576,7 @@ function parseOptions(a, b) {
     connection      : {
       application_name: env.PGAPPNAME || 'postgres.js',
       ...o.connection,
-      ...Object.entries(query).reduce((acc, [k, v]) => (k in defaults || k === 'host' || k === 'port' || (acc[k] = v), acc), {})
+      ...Object.entries(query).reduce((acc, [k, v]) => (k in defaults || ['host', 'port', 'user', 'password', 'dbname'].includes(k) || (acc[k] = v), acc), {})
     },
     types           : o.types || {},
     target_session_attrs: tsa(o, url.url, env),
