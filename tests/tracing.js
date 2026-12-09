@@ -129,6 +129,23 @@ t('Tracing: cursors and copy streams finish their trace', async() => {
   return [true, done === started && started === 3, await sql.end()]
 })
 
+t('Tracing: a batch and a describe carry the connection they ran on', async() => {
+  const sql = postgres({ ...options, max: 1 })
+  await sql`select 1`
+  const { events, stop } = record('postgres:query')
+  await sql.batch([sql`select 1`, sql`select 2`])
+  await sql`select ${ 1 }::int as x`.describe()
+  stop()
+  const [batch, describe] = events.filter(x => x.event === 'asyncEnd').map(x => x.context)
+      , ran = c => typeof c.connection === 'number' && c.port === (options.port || 5432) && typeof c.host === 'string'
+        && c.queued <= c.sent && c.sent <= c.firstByte && c.firstByte <= c.complete
+  return [
+    'null true select $1::int as x true',
+    [String(batch.query), ran(batch), describe.query, ran(describe)].join(' '),
+    await sql.end()
+  ]
+})
+
 t('Tracing: connect publishes per attempt, with the backend pid or the error', async() => {
   const { events, stop } = record('postgres:connect')
   const sql = postgres({ ...options, max: 1 })
