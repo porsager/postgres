@@ -576,7 +576,7 @@ function parseOptions(a, b) {
     connection      : {
       application_name: env.PGAPPNAME || 'postgres.js',
       ...o.connection,
-      ...Object.entries(query).reduce((acc, [k, v]) => (k in defaults || ['host', 'port', 'user', 'password', 'dbname'].includes(k) || (acc[k] = v), acc), {})
+      ...Object.entries(query).reduce((acc, [k, v]) => (k in defaults || ['host', 'port', 'user', 'password', 'dbname'].includes(k) || (o.connection && o.connection[k] !== undefined) || (acc[k] = v), acc), {})
     },
     types           : o.types || {},
     target_session_attrs: tsa(o, url.url, env),
