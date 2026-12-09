@@ -255,3 +255,10 @@ t('disable and false in PG environment variables turn an option off', async() =>
     keys.forEach(k => before[k] === undefined ? delete process.env[k] : process.env[k] = before[k])
   }
 })
+
+t('A connection option wins over the same parameter in the query of a url', async() => {
+  const x = postgres('postgres://u@h/db?application_name=url&statement_timeout=1000&search_path=a', {
+    connection: { application_name: 'option', statement_timeout: 5000, search_path: undefined }
+  }).options.connection
+  return ['option 5000 a', [x.application_name, x.statement_timeout, x.search_path].join(' ')]
+})
