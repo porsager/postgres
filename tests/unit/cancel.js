@@ -274,25 +274,27 @@ t('Aborting a query while it is being described cancels it on the server and kee
 
 t('A query with a signal runs alone, so its late cancel does not cancel a query sent with it', async() => {
   const outcomes = []
-  for (const how of ['query', 'batch']) {
+  for (const [how, max] of [['query', 1], ['batch', 1], ['query', 3]]) {
     const clock = Clock()
         , server = Server({ clock, random: Random(1), delay: 0, split: 0 })
         , sql = postgres({
-          host: 'sim', port: 5432, user: 'sim', database: 'sim', max: 1, fetch_types: false,
+          host: 'sim', port: 5432, user: 'sim', database: 'sim', max, fetch_types: false,
           max_lifetime: 0, idle_timeout: 0, timers: clock.timers,
           socket: late(clock, server, 100)
         })
         , ac = new AbortController()
         , slow = 'select 1 as id, 0 as scope sleep(250)'
-        , first = (how === 'batch' ? sql.batch([sql.unsafe(slow)]) : sql.unsafe(slow)).signal(ac.signal)
-        , other = sql`select 2 as id, 0 as scope sleep(100)`
+        , others = [...Array(max)].map(() => (
+          (how === 'batch' ? sql.batch([sql.unsafe(slow)]) : sql.unsafe(slow)).signal(ac.signal).catch(() => {}),
+          sql`select 2 as id, 0 as scope sleep(100)`
+        ))
 
     clock.timers.setTimeout(() => ac.abort(), 200)
-    const outcome = Promise.all([first, other].map(q => q.then(() => 'ran', e => e.code)))
+    const outcome = Promise.all(others.map(q => q.then(() => 'ran', e => e.code)))
     await clock.run(1000)
-    outcomes.push(how + ' ' + (await outcome).join(' '))
+    outcomes.push(how + ' ' + max + ' ' + [...new Set(await outcome)].join(' '))
     sql.end({ timeout: 0 })
     await clock.run(2000)
   }
-  return ['query ran ran,batch ran ran', outcomes.join()]
+  return ['query 1 ran,batch 1 ran,query 3 ran', outcomes.join()]
 })
