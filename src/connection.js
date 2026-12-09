@@ -282,6 +282,7 @@ export function Connection(ready, options, events) {
       x.ends = x.statement.ends === undefined ? (x.statement.ends = ending.test(x.statement.text)) : x.statement.ends
       x.batch = b
       x.nosync = i < parts.length - 1
+      i === 0 && (x.trace = query.trace)
       options.scheduler && cost(x)
       queue(x)
     })
@@ -632,6 +633,7 @@ export function Connection(ready, options, events) {
         sync(x)
       })
       x.for = query || null
+      x.trace = query && query.trace || null
       x.resolve = resolve
       x.reject = reject
       queue(x)
@@ -873,9 +875,13 @@ export function Connection(ready, options, events) {
   function wrote(x) {
     const trace = x.trace
     traced++
-    trace.query = x.text || x.statement.text
-    trace.statement = x.statement ? x.statement.name : ''
-    trace.parameters = options.debug ? x.query.parameters : undefined
+    // A batch's trace goes with its first query, and a describe's with the
+    // describe. They keep their own text and get only where and when they ran.
+    if (x.query && x.query.trace === trace) {
+      trace.query = x.text || x.statement.text
+      trace.statement = x.statement ? x.statement.name : ''
+      trace.parameters = options.debug ? x.query.parameters : undefined
+    }
     trace.connection = connection.id
     trace.host = connection.host
     trace.port = connection.port
