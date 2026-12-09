@@ -91,10 +91,11 @@ export function Pool(options, types) {
     }
 
     const free = !lease && options.max !== 1
+        , signalled = !lease && !!q.aborts
 
     if (q.options.simple && !built.values.length) {
       const known = (free || options.scheduler) && statements.known(built.text)
-      q.alone = free && alone(known)
+      q.alone = free && alone(known) || signalled
       options.scheduler && (q.cost = known)
       return place({ q, simple: built.text, exclusive: !!q.streaming || q.alone }, lease)
     }
@@ -103,7 +104,7 @@ export function Pool(options, types) {
       return describeOnly(q, built, lease)
 
     const statement = statements.get(built, options.prepare && q.options.prepare !== false)
-    q.alone = free && alone(statement.live ? statement : statements.known(built.text))
+    q.alone = free && alone(statement.live ? statement : statements.known(built.text)) || signalled
     q.wire = { statement, built }
     options.scheduler && (q.cost = statement.cost)
     place({ q, statement, typed: !typesLoaded && unknown(built.oids), exclusive: !!q.cursorFn || !!q.streaming || q.alone }, lease)
@@ -143,8 +144,10 @@ export function Pool(options, types) {
       x.wire = { statement: statements.get(built, options.prepare && x.options.prepare !== false), built }
     })
 
+    const signalled = !lease && !!q.aborts
+    signalled && (parts[parts.length - 1].alone = true)
     const run = c => (q.connection = c, c.batch(q, parts), q.onwrite && q.onwrite())
-    place({ q, run, typed: !typesLoaded && parts.some(x => unknown(x.built.oids)) }, lease)
+    place({ q, run, typed: !typesLoaded && parts.some(x => unknown(x.built.oids)), exclusive: signalled }, lease)
   }
 
   function describeOnly(q, built, lease) {
