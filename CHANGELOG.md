@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A pool that was refused connections opens more once the server accepts them again** (#1395). After a failed connection attempt, such as `53300` for too many connections, queries were pipelined onto the connections still open and no further attempt was made while any of them stayed open, so the pool kept that size until every connection had closed. Once the backoff has passed, a query waits for a new connection again, so the pool retries and grows back towards `max`.
+
 ## v4.3.0 - 8 December 2026
 
 ### New

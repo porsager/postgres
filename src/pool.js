@@ -293,7 +293,9 @@ export function Pool(options, types) {
     if (free)
       return best
 
-    if (soon || (connections.size + opening < options.max && !failingSince))
+    // After a failed attempt, queries share the open connections only until the
+    // backoff has passed; then one waits, so grow() tries to open another.
+    if (soon || (connections.size + opening < options.max && (!failingSince || now() >= nextAttempt)))
       return null
 
     best && options.scheduler && job.q && (notables || needed(job)) && (best = scheduled(job) || best)

@@ -1213,6 +1213,24 @@ t('Connections refused for too many connections are retried until connect_timeou
   return ['0,1,2,3', got, await admin.end()]
 })
 
+t('A pool that was refused for too many connections opens more once they are accepted again', { timeout: 10 }, async() => {
+  const admin = postgres({ ...options, user: 'postgres', pass: '', max: 1 })
+  await admin`drop role if exists postgres_js_test_regrow`
+  await admin`create role postgres_js_test_regrow login connection limit 1`
+  const sql = postgres({ ...options, host: process.env.PGSOCKET || '/tmp', user: 'postgres_js_test_regrow', pass: '', max: 4, backoff: 0.05 })
+  const burst = () => Promise.all(Array.from({ length: 8 }, () => sql`select pg_sleep(0.02)`))
+  await burst()
+  const limited = sql.stats.connections
+  await admin`alter role postgres_js_test_regrow connection limit -1`
+  await delay(100)
+  for (let i = 0; i < 20 && sql.stats.connections < 4; i++)
+    await burst()
+  const grown = sql.stats.connections
+  await sql.end()
+  await admin`drop role postgres_js_test_regrow`
+  return ['1 4', limited + ' ' + grown, await admin.end()]
+})
+
 t('Connections refused for too many connections reject once connect_timeout has passed', { timeout: 10 }, async() => {
   const admin = postgres({ ...options, user: 'postgres', pass: '', max: 1 })
   await admin`drop role if exists postgres_js_test_none`
