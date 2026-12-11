@@ -13,6 +13,7 @@ export function Pool(options, types) {
   const { setTimeout, clearTimeout, now } = options.timers
       , statements = Statements(options.scheduler)
       , connections = new Set()
+      , lookups = new Set()
       , list = []
       , waiting = Queue()
       , events = {
@@ -446,8 +447,24 @@ export function Pool(options, types) {
     idle
       ? fetched(types.load(runner(idle)))
       : (options.open || startup)(options, signal, 0).then(ready => {
-        const c = Connection(ready, options, { ...events, onready: () => {}, onclose: () => {}, onparameter: () => {}, ontimed: () => {}, need: () => {} })
-        fetched(types.load(runner(c)).finally(() => c.close()))
+        if (signal.aborted) {
+          ready.socket.destroy()
+          return fetched(Promise.reject(Errors.connection('CONNECTION_DESTROYED', options, ready.host, ready.port)))
+        }
+
+        const c = Connection(ready, options, {
+          ...events,
+          onready: () => {},
+          onclose: () => lookups.delete(c),
+          onparameter: () => {},
+          ontimed: () => {},
+          need: () => {}
+        })
+        lookups.add(c)
+        fetched(types.load(runner(c)).finally(() => {
+          lookups.delete(c)
+          c.closed || c.close()
+        }))
       }, error => fetched(Promise.reject(error)))
   }
 
@@ -460,6 +477,12 @@ export function Pool(options, types) {
         typeRetries = 0
         typesFailing = null
         return resume()
+      }
+
+      if (signal.aborted) {
+        retryTypes && clearTimeout(retryTypes)
+        retryTypes = null
+        return
       }
 
       typesFailing === null && (typesFailing = now())
@@ -826,6 +849,7 @@ export function Pool(options, types) {
     const error = Errors.connection('CONNECTION_DESTROYED', options, options.host[0], options.port[0])
     waiting.take().forEach(job => reject(job, error))
     connections.forEach(c => c.destroy())
+    lookups.forEach(c => c.destroy())
     connections.size === 0 && finishing()
   }
 
