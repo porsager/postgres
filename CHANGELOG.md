@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- **A `connection` option overrides the same setting in the query of a url** (#1393). `postgres('…?application_name=url', { connection: { application_name: 'option' } })` used the url's value, though options override the url everywhere else.
+- **The traces of `sql.batch()` and `.describe()` have the connection they ran on** (#1394). Their `connection`, `host`, `port` and timings were missing from `postgres:query` traces.
+- **Ending the pool closes a connection opened only to look up types** (#1397). With no idle connection, a lazy type lookup opened its own connection outside the pool, so `sql.end({ timeout: 0 })` resolved while that connection stayed open.
 - **A pool that was refused connections opens more once the server accepts them again** (#1395). After a failed connection attempt, such as `53300` for too many connections, queries were pipelined onto the connections still open and no further attempt was made while any of them stayed open, so the pool kept that size until every connection had closed. Once the backoff has passed, a query waits for a new connection again, so the pool retries and grows back towards `max`.
 
 ## v4.3.0 - 8 December 2026

@@ -875,8 +875,6 @@ export function Connection(ready, options, events) {
   function wrote(x) {
     const trace = x.trace
     traced++
-    // A batch's trace goes with its first query, and a describe's with the
-    // describe. They keep their own text and get only where and when they ran.
     if (x.query && x.query.trace === trace) {
       trace.query = x.text || x.statement.text
       trace.statement = x.statement ? x.statement.name : ''

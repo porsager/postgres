@@ -294,8 +294,6 @@ export function Pool(options, types) {
     if (free)
       return best
 
-    // After a failed attempt, queries share the open connections only until the
-    // backoff has passed; then one waits, so grow() tries to open another.
     if (soon || (connections.size + opening < options.max && (!failingSince || now() >= nextAttempt)))
       return null
 
