@@ -497,7 +497,7 @@ export function Connection(ready, options, events) {
     const { oids, values } = built
         , seen = x.statement.seen.params
     for (let i = 0; i < oids.length; i++) {
-      if (!oids[i] && values[i] !== null && !(seen && typeof values[i] === 'number' && isFinite(values[i])))
+      if (!oids[i] && values[i] !== null && !(seen && seen[i] && typeof values[i] === 'number' && isFinite(values[i])))
         return false
     }
     return x.loose = true
@@ -511,7 +511,7 @@ export function Connection(ready, options, events) {
     for (let i = 0; i < values.length; i++) {
       out[i] = values[i] === null ? null
         : oids[i] ? events.serializer(oids[i])(values[i])
-        : seen && dated(seen[i]) ? events.serializer(seen[i])(values[i])
+        : seen && seen[i] && (typeof values[i] === 'number' || dated(seen[i])) ? events.serializer(seen[i])(values[i])
         : '' + values[i]
     }
 
@@ -989,9 +989,17 @@ export function Connection(ready, options, events) {
   function ParameterDescription(x, start) {
     const item = sent[0]
     item.params = p.parameterDescription(x, start)
-    item.statement && item.statement.seen && (item.statement.seen.params = item.params)
+    item.statement && item.statement.seen && remember(item)
     item.loose && item.entry && item.entry.owner === item && item.entry.oids === null && (item.entry.oids = item.params)
     logged(item, item.params)
+  }
+
+  function remember({ statement, query, params }) {
+    // A type we declared is only echoed back, it says nothing about what the server picks for an untyped value
+    const { oids } = query.wire.built
+        , seen = statement.seen.params
+
+    statement.seen.params = params.map((x, i) => oids[i] ? seen && seen[i] || 0 : x)
   }
 
   function RowDescription(x, start) {
