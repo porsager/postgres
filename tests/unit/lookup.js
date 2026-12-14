@@ -2,9 +2,6 @@ import net from 'node:net'
 import postgres from '../../src/index.js'
 import { t } from '../test.js'
 
-// A lazy type lookup with no idle connection opens a socket that the pool does not track.
-// end({ timeout: 0 }) must destroy that socket; otherwise it keeps the process alive (#1397).
-
 t('end({ timeout: 0 }) closes a hung type-lookup connection (#1397)', async() => {
   const fake = await listen(true)
   const sql = client(fake.port)
