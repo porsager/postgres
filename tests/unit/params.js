@@ -2,7 +2,6 @@ import net from 'net'
 import { t } from '../test.js'
 import postgres from '../../src/index.js'
 
-// A server that types a parameter by its declared oid, or else by the cast in the query, and keeps what was bound
 async function connect(bound) {
   const message = (type, body = Buffer.alloc(0)) => {
     const head = Buffer.alloc(5)

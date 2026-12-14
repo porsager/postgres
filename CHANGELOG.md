@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **With `infer: true`, a number is no longer written as a timestamp after a `Date`** (#1400). A parameter type declared by one call was remembered as if the server had chosen it, so a number bound to the same statement afterwards, as in `select ${ 123 }::text` after `select ${ new Date() }::text`, was sent as a timestamp. With `prepare: false`, untyped values are now also written the same way on every run, as with prepared statements and in 3.x.
 - **A `connection` option overrides the same setting in the query of a url** (#1393). `postgres('…?application_name=url', { connection: { application_name: 'option' } })` used the url's value, though options override the url everywhere else.
 - **The traces of `sql.batch()` and `.describe()` have the connection they ran on** (#1394). Their `connection`, `host`, `port` and timings were missing from `postgres:query` traces.
 - **Ending the pool closes a connection opened only to look up types** (#1397). With no idle connection, a lazy type lookup opened its own connection outside the pool, so `sql.end({ timeout: 0 })` resolved while that connection stayed open.

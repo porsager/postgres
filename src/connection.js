@@ -995,7 +995,6 @@ export function Connection(ready, options, events) {
   }
 
   function remember({ statement, query, params }) {
-    // A type we declared is only echoed back, it says nothing about what the server picks for an untyped value
     const { oids } = query.wire.built
         , seen = statement.seen.params
 
