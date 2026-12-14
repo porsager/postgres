@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **A pool that was refused connections opens more once the server accepts them again** (#1395). After a failed connection attempt, such as `53300` for too many connections, queries were pipelined onto the connections still open and no further attempt was made while any of them stayed open, so the pool kept that size until every connection had closed. Once the backoff has passed, a query waits for a new connection again, so the pool retries and grows back towards `max`.
 - **A pooled query or batch with a signal runs alone on its connection** (#1391). Previously, when every connection in the pool was busy (`max` reached), postgres.js could pipeline another caller's query behind a running query with a signal; if the first query finished before its cancel request landed, the late cancel aborted the pipelined query with `57014`. Queries and batches with a signal attached before running now wait for an idle connection and hold it until done (a batch's own queries still pipeline together), while queries without a signal pipeline as before.
 
 ## v4.3.0 - 8 December 2026
