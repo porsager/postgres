@@ -384,6 +384,44 @@ t('Aborting a cursor in a transaction stops it with 57014, which rejects the tra
   return ['57014 1 57014', inside + ' ' + outcome, await sql.end()]
 })
 
+async function fetching(sql, queued) {
+  const query = sql`select x, pg_sleep(0.05) from generate_series(1, 20) x`
+      , cancel = () => delay(10).then(() => query.cancel())
+  let last = 0
+  queued && (sql`select pg_sleep(0.1)`.execute(), cancel())
+  try {
+    for await (const [{ x }] of query.cursor(1))
+      (last = x) === 1 && !queued && cancel()
+  } catch (e) {
+    return last + ' ' + e.code
+  }
+  return last + ' done'
+}
+
+function slowCancels() {
+  let sockets = 0
+  return postgres({ ...options, max: 1, socket: (_, host, port) => delay(sockets++ ? 300 : 0).then(() => net.connect(port, host)) })
+}
+
+t('Canceling a cursor during a fetch stops it with 57014 even if the fetch finishes before the cancel lands', { timeout: 10 }, async() => {
+  const sql = slowCancels()
+      , outcomes = [await fetching(sql)]
+      , reserved = await sql.reserve()
+  outcomes.push(await fetching(reserved))
+  reserved.release()
+  outcomes.push(await sql.begin(fetching))
+  return ['2 57014|2 57014|2 57014', outcomes.join('|'), await sql.end()]
+})
+
+t('Canceling a cursor queued behind another query stops it with 57014 even if its first fetch finishes before the cancel lands', { timeout: 10 }, async() => {
+  const sql = slowCancels()
+      , reserved = await sql.reserve()
+      , outcomes = [await fetching(reserved, true)]
+  reserved.release()
+  outcomes.push(await sql.begin(sql => fetching(sql, true)))
+  return ['1 57014|1 57014', outcomes.join('|'), await sql.end()]
+})
+
 t('Aborting a cursor used as an async iterator stops it with 57014', async() => {
   const controller = new AbortController()
   let batches = 0

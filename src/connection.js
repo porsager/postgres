@@ -685,6 +685,8 @@ export function Connection(ready, options, events) {
     if (!x)
       return Promise.resolve()
 
+    query.cursorFn && (query.aborted = Errors.generic('57014', 'canceling statement due to user request'))
+
     if (x.describing && (x === sent[0] || !query.timedOut))
       return (x.halted = Errors.generic('57014', 'canceling statement due to user request'), x === sent[0] ? cancelling(x) : Promise.resolve())
 
