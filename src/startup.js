@@ -246,7 +246,7 @@ function cancel(options, host, port, { pid, secret }) {
       await negotiate(socket, options)
       socket.onclose = () => done(null, true)
       written = true
-      socket.end(p.Cancel(pid, secret))
+      socket.write(p.Cancel(pid, secret))
     }).catch(done)
 
     function done(error, closed) {

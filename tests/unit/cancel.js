@@ -101,11 +101,11 @@ t('Cursor async iterator clears query_timeout timer and abort listener on comple
 function late(clock, server, ms, opened = []) {
   return () => {
     const socket = server.socket()
-        , end = socket.end
+        , write = socket.write
     opened.push(socket)
-    socket.end = data => data && data.length === 16 && Buffer.from(data).readInt32BE(4) === 80877102
-      ? (opened.pop(), ms === Infinity || clock.timers.setTimeout(() => end.call(socket, data), ms), socket)
-      : end.call(socket, data)
+    socket.write = data => data && data.length === 16 && Buffer.from(data).readInt32BE(4) === 80877102
+      ? (opened.pop(), ms === Infinity || clock.timers.setTimeout(() => write.call(socket, data), ms), true)
+      : write.call(socket, data)
     return socket
   }
 }

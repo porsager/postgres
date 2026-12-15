@@ -1748,6 +1748,25 @@ t('A cancel that reaches the server after its query finished does not cancel the
   return ['ran ran', first + ' ' + next]
 })
 
+t('A cancel through a proxy without half-close does not cancel the next query', { timeout: 10 }, async() => {
+  const server = net.createServer(client => {
+    const upstream = net.connect(options.port || 5432, options.host || 'localhost')
+    client.once('data', x => setTimeout(() => (upstream.write(x), client.pipe(upstream)), 300))
+    upstream.pipe(client)
+    const drop = () => (client.destroy(), upstream.destroy())
+    client.on('error', drop)
+    upstream.on('error', drop).on('close', drop)
+  })
+  const port = await new Promise(r => server.listen(0, 'localhost', () => r(server.address().port)))
+  const sql = postgres({ ...options, host: 'localhost', port, max: 1 })
+  await sql`select 1`
+  const first = await sql`select pg_sleep(0.1)`.signal(AbortSignal.timeout(20)).then(() => 'ran', e => e.code)
+  const next = await sql`select pg_sleep(0.5)`.then(() => 'ran', e => e.code)
+  await sql.end()
+  server.close()
+  return ['ran ran', first + ' ' + next]
+})
+
 t('A query cancelled while its parameter types are described is not run, alone or in a transaction (#1347)', { timeout: 10 }, async() => {
   const server = net.createServer(client => {
     const upstream = net.connect(options.port || 5432, options.host || 'localhost')
