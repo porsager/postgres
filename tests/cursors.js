@@ -399,6 +399,55 @@ t('Aborting a cursor used as an async iterator stops it with 57014', async() => 
   return ['57014 1', outcome + ' ' + batches]
 })
 
+async function parked(sql) {
+  const [{ pid }] = await sql`select pg_backend_pid() as pid`
+  const query = sql`select x, pg_sleep(0.1) from generate_series(1, 5) x`
+      , rows = query.cursor(1)[Symbol.asyncIterator]()
+      , first = rows.next()
+  await delay(10)
+  const canceled = query.cancel()
+  await first
+  await canceled
+  await delay(700)
+  rows.return()
+  return sql`select pg_backend_pid() as pid`.then(([x]) => x.pid === pid, e => e.code)
+}
+
+t('A cursor whose cancel lands after its fetch keeps its connection while its consumer waits past cancel_timeout', async() => {
+  let sockets = 0
+  const socket = (_, host, port) => new Promise(r => setTimeout(() => r(net.connect(port, host)), sockets++ ? 200 : 0))
+      , sql = postgres({ ...options, socket, max: 1, cancel_timeout: 0.5 })
+      , reserved = await sql.reserve()
+  const outcomes = [await parked(reserved)]
+  reserved.release()
+  outcomes.push(await parked(sql))
+  return ['true true', outcomes.join(' '), await sql.end()]
+})
+
+async function queued(sql) {
+  const head = sql`select pg_sleep(0.1)`.execute()
+      , query = sql`select x from generate_series(1, 5) x`
+      , rows = query.cursor(1)[Symbol.asyncIterator]()
+      , first = rows.next()
+  await delay(20)
+  const canceled = query.cancel()
+  await head
+  await first
+  await canceled
+  await delay(400)
+  rows.return()
+  return sql`select pg_backend_pid() as pid`.then(([x]) => x.pid, e => e.code)
+}
+
+t('A cursor canceled while queued behind a query keeps its connection while its consumer waits past cancel_timeout', { timeout: 10 }, async() => {
+  const sql = postgres({ ...options, max: 1, cancel_timeout: 0.3 })
+      , reserved = await sql.reserve()
+      , [{ pid }] = await reserved`select pg_backend_pid() as pid`
+  const pids = [await queued(reserved), await queued(reserved), await queued(reserved), await queued(reserved)]
+  reserved.release()
+  return [[pid, pid, pid, pid].join(), pids.join(), await sql.end()]
+})
+
 t('A cursor waits for the callback of its last batch, and rejects if it does', async() => {
   const sql = postgres({ ...options, max: 1 })
       , last = async(sql, fail) => {
