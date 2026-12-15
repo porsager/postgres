@@ -710,6 +710,9 @@ export function Connection(ready, options, events) {
       if (x.completed)
         return (expect(x), x.cancel.resolve())
 
+      if (x.awaiting)
+        return (x.query.aborted = Errors.generic('57014', 'canceling statement due to user request'), x.cancel.resolve())
+
       cancelling(x).then(x.cancel.resolve, x.cancel.reject)
     }
 
@@ -1142,6 +1145,7 @@ export function Connection(ready, options, events) {
     if (!item.flushing)
       return (item.suspended = true)
 
+    answered(item)
     try {
       item.awaiting = true
       const next = await item.query.cursorFn(item.result)
