@@ -395,6 +395,29 @@ t('Cancelling a reserved cursor while its callback runs stops it with 57014', as
   return ['57014 1 1', outcome + ' ' + x, await sql.end()]
 })
 
+function canceledBeforeWrite(sql) {
+  const query = sql`select 1 as x`
+      , first = query.cursor(1)[Symbol.asyncIterator]().next()
+  query.cancel()
+  return first
+}
+
+t('A reserved cursor canceled before it is written rejects with 57014, and the next query runs', async() => {
+  const sql = postgres({ ...options, max: 1 })
+      , reserved = await sql.reserve()
+  const outcome = await canceledBeforeWrite(reserved).then(() => 'resolved', e => e.code)
+      , [{ x }] = await reserved`select 1 as x`
+  reserved.release()
+  return ['57014 1', outcome + ' ' + x, await sql.end()]
+})
+
+t('A cursor canceled before it is written in a transaction rejects the transaction with 57014, and the next query runs', async() => {
+  const sql = postgres({ ...options, max: 1 })
+  const outcome = await sql.begin(canceledBeforeWrite).catch(e => e.code)
+      , [{ x }] = await sql`select 1 as x`
+  return ['57014 1', outcome + ' ' + x, await sql.end()]
+})
+
 t('Aborting a cursor in a transaction stops it with 57014, which rejects the transaction', async() => {
   const sql = postgres({ ...options, max: 1 })
   let inside

@@ -173,8 +173,10 @@ export function Pool(options, types) {
     if (missing)
       return reject(job, missing)
 
-    if (job.q && job.q.cancelled)
-      return job.q.reject(queryError(Errors.generic('57014', 'canceling statement due to user request'), job.q, options.debug))
+    if (job.q && job.q.cancelled) {
+      job.q.reject(queryError(Errors.generic('57014', 'canceling statement due to user request'), job.q, options.debug))
+      return job.q.onwrite && job.q.onwrite()
+    }
 
     if (lease) {
       return lease.connection.closed ? job.q.reject(queryError(lease.connection.closed, job.q, options.debug))
