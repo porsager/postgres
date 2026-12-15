@@ -13,7 +13,6 @@ export function Pool(options, types) {
   const { setTimeout, clearTimeout, now } = options.timers
       , statements = Statements(options.scheduler)
       , connections = new Set()
-      , lookups = new Set()
       , list = []
       , waiting = Queue()
       , events = {
@@ -92,11 +91,10 @@ export function Pool(options, types) {
     }
 
     const free = !lease && options.max !== 1
-        , signalled = !lease && !!q.aborts
 
     if (q.options.simple && !built.values.length) {
       const known = (free || options.scheduler) && statements.known(built.text)
-      q.alone = free && alone(known) || signalled
+      q.alone = free && alone(known)
       options.scheduler && (q.cost = known)
       return place({ q, simple: built.text, exclusive: !!q.streaming || q.alone }, lease)
     }
@@ -105,7 +103,7 @@ export function Pool(options, types) {
       return describeOnly(q, built, lease)
 
     const statement = statements.get(built, options.prepare && q.options.prepare !== false)
-    q.alone = free && alone(statement.live ? statement : statements.known(built.text)) || signalled
+    q.alone = free && alone(statement.live ? statement : statements.known(built.text))
     q.wire = { statement, built }
     options.scheduler && (q.cost = statement.cost)
     place({ q, statement, typed: !typesLoaded && unknown(built.oids), exclusive: !!q.cursorFn || !!q.streaming || q.alone }, lease)
@@ -145,10 +143,8 @@ export function Pool(options, types) {
       x.wire = { statement: statements.get(built, options.prepare && x.options.prepare !== false), built }
     })
 
-    const signalled = !lease && !!q.aborts
-    signalled && (parts[parts.length - 1].alone = true)
     const run = c => (q.connection = c, c.batch(q, parts), q.onwrite && q.onwrite())
-    place({ q, run, typed: !typesLoaded && parts.some(x => unknown(x.built.oids)), exclusive: signalled }, lease)
+    place({ q, run, typed: !typesLoaded && parts.some(x => unknown(x.built.oids)) }, lease)
   }
 
   function describeOnly(q, built, lease) {
@@ -297,8 +293,6 @@ export function Pool(options, types) {
     if (free)
       return best
 
-    // After a failed attempt, queries share the open connections only until the
-    // backoff has passed; then one waits, so grow() tries to open another.
     if (soon || (connections.size + opening < options.max && (!failingSince || now() >= nextAttempt)))
       return null
 
@@ -452,24 +446,17 @@ export function Pool(options, types) {
     idle
       ? fetched(types.load(runner(idle)))
       : (options.open || startup)(options, signal, 0).then(ready => {
-        if (signal.aborted) {
-          ready.socket.destroy()
-          return fetched(Promise.reject(Errors.connection('CONNECTION_DESTROYED', options, ready.host, ready.port)))
-        }
-
         const c = Connection(ready, options, {
           ...events,
-          onready: () => {},
-          onclose: () => lookups.delete(c),
-          onparameter: () => {},
-          ontimed: () => {},
-          need: () => {}
+          onready: noop,
+          onclose: () => signal.sockets.delete(ready.socket),
+          onparameter: noop,
+          ontimed: noop,
+          need: noop
         })
-        lookups.add(c)
-        fetched(types.load(runner(c)).finally(() => {
-          lookups.delete(c)
-          c.closed || c.close()
-        }))
+        signal.sockets.add(ready.socket)
+        signal.aborted && c.destroy()
+        fetched(types.load(runner(c)).finally(() => c.closed || c.close()))
       }, error => fetched(Promise.reject(error)))
   }
 
@@ -484,11 +471,8 @@ export function Pool(options, types) {
         return resume()
       }
 
-      if (signal.aborted) {
-        retryTypes && clearTimeout(retryTypes)
-        retryTypes = null
+      if (signal.aborted)
         return
-      }
 
       typesFailing === null && (typesFailing = now())
       typeRetries++
@@ -854,7 +838,6 @@ export function Pool(options, types) {
     const error = Errors.connection('CONNECTION_DESTROYED', options, options.host[0], options.port[0])
     waiting.take().forEach(job => reject(job, error))
     connections.forEach(c => c.destroy())
-    lookups.forEach(c => c.destroy())
     connections.size === 0 && finishing()
   }
 

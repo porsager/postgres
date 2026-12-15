@@ -4,8 +4,11 @@
 
 ### Fixed
 
+- **With `infer: true`, a number is no longer written as a timestamp after a `Date`** (#1400). A parameter type declared by one call was remembered as if the server had chosen it, so a number bound to the same statement afterwards, as in `select ${ 123 }::text` after `select ${ new Date() }::text`, was sent as a timestamp. With `prepare: false`, untyped values are now also written the same way on every run, as with prepared statements and in 3.x.
+- **A `connection` option overrides the same setting in the query of a url** (#1393). `postgres('…?application_name=url', { connection: { application_name: 'option' } })` used the url's value, though options override the url everywhere else.
+- **The traces of `sql.batch()` and `.describe()` have the connection they ran on** (#1394). Their `connection`, `host`, `port` and timings were missing from `postgres:query` traces.
+- **Ending the pool closes a connection opened only to look up types** (#1397). With no idle connection, a lazy type lookup opened its own connection outside the pool, so `sql.end({ timeout: 0 })` resolved while that connection stayed open.
 - **A pool that was refused connections opens more once the server accepts them again** (#1395). After a failed connection attempt, such as `53300` for too many connections, queries were pipelined onto the connections still open and no further attempt was made while any of them stayed open, so the pool kept that size until every connection had closed. Once the backoff has passed, a query waits for a new connection again, so the pool retries and grows back towards `max`.
-- **A pooled query or batch with a signal runs alone on its connection** (#1391). Previously, when every connection in the pool was busy (`max` reached), postgres.js could pipeline another caller's query behind a running query with a signal; if the first query finished before its cancel request landed, the late cancel aborted the pipelined query with `57014`. Queries and batches with a signal attached before running now wait for an idle connection and hold it until done (a batch's own queries still pipeline together), while queries without a signal pipeline as before.
 
 ## v4.3.0 - 8 December 2026
 
