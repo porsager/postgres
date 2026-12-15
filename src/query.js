@@ -180,6 +180,7 @@ export class Query extends Promise {
 
     let prev
       , error = null
+      , closed = false
 
     return {
       [Symbol.asyncIterator]: () => ({
@@ -199,7 +200,7 @@ export class Query extends Promise {
             this.cursorFn = value => {
               waiting = false
               resolve({ value, done: false })
-              return new Promise(r => prev = r)
+              return closed ? CLOSE : new Promise(r => prev = r)
             }
             this.fulfil = () => resolve({ done: true })
             this.fail = x => waiting ? reject(x) : error = x
@@ -208,6 +209,7 @@ export class Query extends Promise {
           return promise.then(undefined, chained)
         },
         return() {
+          closed = true
           prev && prev(CLOSE)
           return { done: true }
         }
