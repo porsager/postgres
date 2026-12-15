@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- **A cursor returned while a batch is in flight frees its connection** (#1403). `return()` during a pending `next()` left the connection waiting for good. The cursor now closes after that batch.
+- **A cursor canceled before it is sent no longer stalls its reserved connection or transaction** (#1404). Inside `sql.reserve()` or `sql.begin()`, every later query on it waited forever.
+- **A cursor canceled while it fetches stops** (#1405). If the fetch finished before the cancel reached the server, the cursor fetched on, and inside `sql.begin` the cancel was lost. It now rejects with `57014`.
+- **A cancel request through a proxy that closes both directions on a half-close can't cancel the next query** (#1406). The request was sent with a half-close, so such a proxy closed the cancel connection at once, and the next query went out before the cancel had landed. Like libpq, the request is now written and the server closes the connection.
+- **A canceled cursor whose consumer is slower than `cancel_timeout` keeps its connection** (#1407). A cancel that arrived while your code handled a batch waited for an answer from a server with nothing to cancel, and closed the connection after `cancel_timeout`. The cursor now just stops before its next fetch.
 - **With `infer: true`, a number is no longer written as a timestamp after a `Date`** (#1400). A parameter type declared by one call was remembered as if the server had chosen it, so a number bound to the same statement afterwards, as in `select ${ 123 }::text` after `select ${ new Date() }::text`, was sent as a timestamp. With `prepare: false`, untyped values are now also written the same way on every run, as with prepared statements and in 3.x.
 - **A `connection` option overrides the same setting in the query of a url** (#1393). `postgres('…?application_name=url', { connection: { application_name: 'option' } })` used the url's value, though options override the url everywhere else.
 - **The traces of `sql.batch()` and `.describe()` have the connection they ran on** (#1394). Their `connection`, `host`, `port` and timings were missing from `postgres:query` traces.
