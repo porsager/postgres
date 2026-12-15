@@ -16,6 +16,24 @@ t('A number for a timestamptz, timestamp or date parameter is epoch milliseconds
   return ['true,true,true,true,true,true', xs.join()]
 })
 
+t('An unprepared number cast to text stays the same after a Date (#1399)', async() => {
+  const sql = postgres({ ...options, prepare: false, infer: true })
+  const asText = async value => (await sql`select ${ value }::text as x`)[0].x
+
+  const before = await asText(123)
+  await asText(new Date(0))
+  const after = await asText(123)
+
+  return ['123,123', [before, after].join(), await sql.end()]
+})
+
+t('An unprepared number cast to boolean gives the same result twice (#1399)', async() => {
+  const sql = postgres({ ...options, prepare: false, infer: true })
+  const read = async() => (await sql`select ${ 1 }::boolean as x`)[0].x
+
+  return [await read(), await read(), await sql.end()]
+})
+
 t('null', async() =>
   [null, (await sql`select ${ null } as x`)[0].x]
 )
