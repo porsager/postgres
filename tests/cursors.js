@@ -196,6 +196,24 @@ t('Async iterator cursor surfaces an error arriving between batches', async() =>
   return ['22012', code]
 })
 
+t('Async iterator cursor returned while a batch is in flight gets that batch, then frees the connection', async() => {
+  const sql = postgres({ ...options, max: 1 })
+      , early = async sql => {
+        const iterator = sql`select x from generate_series(1, 5) as x`.cursor(1)[Symbol.asyncIterator]()
+        await iterator.next()
+        const second = iterator.next()
+        await iterator.return()
+        const { value: [{ x }] } = await second
+        return x + ' ' + (await sql`select 1 as x`)[0].x
+      }
+  const outcomes = [await early(sql)]
+      , reserved = await sql.reserve()
+  outcomes.push(await early(reserved))
+  reserved.release()
+  outcomes.push(await sql.begin(early))
+  return ['2 1|2 1|2 1', outcomes.join('|'), await sql.end()]
+})
+
 t('A cursor in a transaction that resumes while another query waits on its description gives each its own answer', { timeout: 10 }, async() => {
   const sql = postgres(options)
   const out = []
