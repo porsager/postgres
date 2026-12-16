@@ -201,3 +201,17 @@ t('Releasing a reserved connection twice releases it once', async() => {
   const [[a], [b]] = await Promise.all([sql`select 1 as x`, sql.reserve().then(r => r`select 2 as x`.finally(r.release))])
   return ['1 2', a.x + ' ' + b.x, await sql.end()]
 })
+
+t('reserved.cancel() cancels the running query and the one pipelined behind it, and the next query runs on the same connection', async() => {
+  const sql = postgres({ ...options, max: 1 })
+      , reserved = await sql.reserve()
+      , [{ pid }] = await reserved`select pg_backend_pid() as pid`
+  const running = reserved`select pg_sleep(10)`.execute()
+      , queued = reserved`select pg_sleep(10)`.execute()
+  await delay(50)
+  await reserved.cancel()
+  const codes = [await running.catch(e => e.code), await queued.catch(e => e.code)]
+      , [{ after }] = await reserved`select pg_backend_pid() as after`
+  reserved.release()
+  return ['57014 57014 true', codes.join(' ') + ' ' + (after === pid), await sql.end()]
+})

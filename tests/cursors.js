@@ -425,6 +425,17 @@ t('Aborting a cursor in a transaction stops it with 57014, which rejects the tra
   return ['57014 1 57014', inside + ' ' + outcome, await sql.end()]
 })
 
+t('tx.cancel() from a savepoint stops a cursor parked in a for await loop with 57014, which rejects the transaction, and the next query runs', async() => {
+  const sql = postgres({ ...options, max: 1 })
+  let last = 0
+  const outcome = await sql.begin(async sql => {
+    for await (const [{ x }] of sql`select x from generate_series(1, 10) x`.cursor(1))
+      (last = x) === 3 && await sql.savepoint(sql => sql.cancel())
+  }).catch(e => e.code)
+  const [{ x }] = await sql`select 1 as x`
+  return ['57014 3 1', outcome + ' ' + last + ' ' + x, await sql.end()]
+})
+
 async function fetching(sql, queued) {
   const query = sql`select x, pg_sleep(0.05) from generate_series(1, 20) x`
       , cancel = () => delay(10).then(() => query.cancel())
