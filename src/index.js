@@ -189,6 +189,7 @@ function Postgres(a, b) {
     return cancellable(pool.lease('reserve', handle).then(lease => {
       const reserved = Sql(Object.assign(q => lease.send(q), { cancel: pool.cancel }))
       reserved.release = () => lease.release()
+      reserved.cancel = () => lease.cancel()
       Symbol.dispose && (reserved[Symbol.dispose] = reserved.release)
       Symbol.asyncDispose && (reserved[Symbol.asyncDispose] = async() => reserved.release())
       return reserved
@@ -284,6 +285,7 @@ function Postgres(a, b) {
           }, { cancel: pool.cancel }))
 
       scoped.savepoint = savepoint
+      scoped.cancel = () => lease.cancel()
       scoped.begin = nested
       scoped.rollback = () => rolled || (rolled = control(lease, name ? 'rollback to ' + identifier(name) : 'rollback').then(() => {}))
       scoped.prepare = x => {
