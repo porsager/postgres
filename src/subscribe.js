@@ -17,6 +17,7 @@ export default function Subscribe(postgres, options) {
     , current = null
     , ended = false
     , retries = 0
+    , timer = null
 
   const sql = subscribe.sql = postgres({
     ...options,
@@ -44,6 +45,8 @@ export default function Subscribe(postgres, options) {
 
   sql.end = async() => {
     ended = true
+    timer && timers.clearTimeout(timer)
+    timer = null
     current && await current.finish()
     return end()
   }
@@ -82,7 +85,13 @@ export default function Subscribe(postgres, options) {
 
   function restart() {
     const delay = Math.min(100 * 2 ** retries++, 10000)
-    connection = new Promise(r => timers.setTimeout(r, retries === 1 ? 0 : delay)).then(() => ended || init()).then(
+    timer && timers.clearTimeout(timer)
+    connection = new Promise(r => {
+      timer = timers.setTimeout(() => {
+        timer = null
+        r()
+      }, retries === 1 ? 0 : delay)
+    }).then(() => ended || init()).then(
       x => {
         retries = 0
         ended || subscribers.forEach(event => event.forEach(({ onsubscribe }) => onsubscribe()))
