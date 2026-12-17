@@ -228,6 +228,45 @@ t('Startup asks the server for its state when it does not report it, for target_
   return ['true true', attributes.readOnly + ' ' + attributes.standby]
 })
 
+t('Startup accepts the servers libpq accepts for each target_session_attrs, reported or asked', async() => {
+  const row = x => message('D', Buffer.concat([Buffer.from([0, 1]), int32(x.length), Buffer.from(x)]))
+      , parameter = (name, on) => message('S', Buffer.from(name + '\0' + (on ? 'on' : 'off') + '\0'))
+      , servers = [['primary', false, false], ['read-only primary', true, false], ['standby', false, true], ['read-only standby', true, true]]
+      , libpq = [
+        [null, 'primary,read-only primary,standby,read-only standby'],
+        ['read-write', 'primary'],
+        ['read-only', 'read-only primary,standby,read-only standby'],
+        ['primary', 'primary,read-only primary'],
+        ['standby', 'standby,read-only standby'],
+        ['prefer-standby', 'primary,read-only primary,standby,read-only standby']
+      ]
+      , accepted = []
+
+  for (const reported of [true, false]) {
+    for (const [want] of libpq) {
+      const names = []
+      for (const [name, readOnly, standby] of servers) {
+        const x = await fake((socket, type) => {
+          type === 'startup' && socket.write(Buffer.concat([
+            message('R', int32(0)),
+            ...(reported ? [parameter('default_transaction_read_only', readOnly), parameter('in_hot_standby', standby)] : []),
+            ready
+          ]))
+          type === 'Q' && socket.write(Buffer.concat([row(readOnly || standby ? 'on' : 'off'), row(standby ? 't' : 'f'), message('Z', Buffer.from('I'))]))
+        })
+        await session({ port: [x.address().port], target_session_attrs: want }).then(() => names.push(name), () => {})
+        x.close()
+      }
+      accepted.push((reported ? 'reported ' : 'asked ') + want + ': ' + names.join())
+    }
+  }
+
+  return [
+    ['reported ', 'asked '].flatMap(x => libpq.map(([want, names]) => x + want + ': ' + names)).join('\n'),
+    accepted.join('\n')
+  ]
+})
+
 t('Startup reads the password file as libpq does, and ignores what it can not use', async() => {
   const fs = await import('fs')
       , os = await import('os')
