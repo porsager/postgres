@@ -193,7 +193,7 @@ function attempt(options, host, port, signal) {
             parameters,
             status,
             attributes: {
-              readOnly: (known ? parameters.default_transaction_read_only : rows[0]) === 'on',
+              readOnly: known ? parameters.default_transaction_read_only === 'on' || parameters.in_hot_standby === 'on' : rows[0] === 'on',
               standby: known ? parameters.in_hot_standby === 'on' : rows[1] === 't'
             },
             host,
