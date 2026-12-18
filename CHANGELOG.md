@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **Queries made during connection backoff wait for the next attempt instead of failing with a stale error** (#1409). After two or more failed connection attempts, `place()` and `lease()` immediately rejected new queries with the previous attempt's error until `nextAttempt` passed, even if the server was accepting connections again. Queries now queue for the scheduled retry attempt, keeping backoff intact and respecting `queue_timeout`.
 - **A cursor returned while a batch is in flight frees its connection** (#1403). `return()` during a pending `next()` left the connection waiting for good. The cursor now closes after that batch.
 - **A cursor canceled before it is sent no longer stalls its reserved connection or transaction** (#1404). Inside `sql.reserve()` or `sql.begin()`, every later query on it waited forever.
 - **A cursor canceled while it fetches stops** (#1405). If the fetch finished before the cancel reached the server, the cursor fetched on, and inside `sql.begin` the cancel was lost. It now rejects with `57014`.
