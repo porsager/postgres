@@ -75,6 +75,22 @@ t('Recreate prepared statements on RevalidateCachedQuery error', async() => {
   ]
 })
 
+t('Reprepares a statement when a returned varchar changes width', async() => {
+  const sql = postgres(options)
+  const read = db => db`select value from pg_temp.widening where value = ${ 'initial' }`
+  try {
+    await sql`create temp table widening as select 'initial'::varchar(8) as value`
+    await read(sql)
+    await sql`alter table pg_temp.widening alter column value type varchar(32)`
+    const [first] = await read(sql)
+    // A transaction cannot retry a stale statement, so this also checks the cache.
+    const [next] = await sql.begin(read)
+    return ['initial,initial', [first.value, next.value].join()]
+  } finally {
+    await sql.end()
+  }
+})
+
 t('Does not re-serialize json parameters when retrying on RevalidateCachedQuery error', async() => {
   const update = () => sql`update test set config = ${ sql.json({ warmup: 2100000000, ticksLimit: 5000 }) } returning *`
   await sql`create table test (id int, config jsonb)`

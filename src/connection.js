@@ -593,8 +593,10 @@ export function Connection(ready, options, events) {
 
     try {
       if (x.verify) {
+        // Widening a varchar changes its type modifier but keeps the same OID.
         const previous = x.previous
-        if (previous && same(previous, params, columns)) {
+            , invalidated = x.original && x.original.code === '0A000' && x.original.routine === 'RevalidateCachedQuery'
+        if (previous && !invalidated && same(previous, params, columns)) {
           if (x.original) {
             x.own = x.original
             return sync(x)
