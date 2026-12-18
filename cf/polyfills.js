@@ -27,6 +27,8 @@ const IPv6Reg = new RegExp(
 const textEncoder = new TextEncoder()
 export const crypto = {
   randomBytes: l => Crypto.getRandomValues(Buffer.alloc(l)),
+  pbkdf2: (password, salt, iterations, keylen, digest, callback) =>
+    crypto.pbkdf2Sync(password, salt, iterations, keylen).then(x => callback(null, x), callback),
   pbkdf2Sync: async(password, salt, iterations, keylen) =>
     Crypto.subtle.deriveBits(
       {

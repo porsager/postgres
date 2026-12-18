@@ -2665,3 +2665,72 @@ t('query during copy error', async() => {
     await sql`drop table test`
   ]
 })
+
+function scramServer(iterations, salt, onproof) {
+  const int32 = x => {
+    const b = Buffer.alloc(4)
+    b.writeInt32BE(x)
+    return b
+  }
+  const auth = x => Buffer.concat([Buffer.from('R'), int32(x.length + 4), x])
+  return net.createServer(socket => {
+    let buffer = Buffer.alloc(0)
+      , started = false
+    socket.on('error', () => socket.destroy())
+    socket.on('data', data => {
+      buffer = Buffer.concat([buffer, data])
+      while (started ? one() : first());
+    })
+
+    function first() {
+      if (buffer.length < 8 || buffer.length < buffer.readInt32BE(0))
+        return false
+      const code = buffer.readInt32BE(4)
+      buffer = buffer.subarray(buffer.readInt32BE(0))
+      code === 80877103
+        ? socket.write('N')
+        : (started = true, socket.write(auth(Buffer.concat([int32(10), Buffer.from('SCRAM-SHA-256\0\0')]))))
+      return true
+    }
+
+    function one() {
+      if (buffer.length < 5 || buffer.length < buffer.readInt32BE(1) + 1)
+        return false
+      const body = buffer.subarray(5, buffer.readInt32BE(1) + 1).toString()
+      buffer = buffer.subarray(buffer.readInt32BE(1) + 1)
+      const nonce = body.includes('n=*,r=') && body.split('r=')[1]
+      onproof(!nonce)
+      const failed = Buffer.from('SFATAL\0C28P01\0Mpassword authentication failed\0\0')
+      nonce
+        ? socket.write(auth(Buffer.concat([int32(11), Buffer.from('r=' + nonce + 'x,s=' + salt + ',i=' + iterations)])))
+        : socket.end(Buffer.concat([Buffer.from('E'), int32(failed.length + 4), failed]))
+      return true
+    }
+  }).listen(0, '127.0.0.1')
+}
+
+t('An invalid SCRAM iteration count from the server rejects the query', async() => {
+  const server = scramServer(0, 'c2FsdA==', () => { /* noop */ })
+  await new Promise(r => server.on('listening', r))
+  const sql = postgres({ host: '127.0.0.1', port: server.address().port, user: 'u', pass: 'p', max: 1, connect_timeout: 2 })
+  const code = await sql`select 1`.catch(e => e.code)
+  server.close()
+  return ['ERR_OUT_OF_RANGE', code, await sql.end({ timeout: 0 })]
+})
+
+t('A large SCRAM iteration count does not block the event loop', { timeout: 10 }, async() => {
+  let sent
+    , took
+    , gap = 0
+    , last = performance.now()
+  const timer = setInterval(() => (gap = Math.max(gap, performance.now() - last), last = performance.now()), 5)
+  const server = scramServer(5000000, Buffer.from(String(Math.random())).toString('base64'), done =>
+    done ? took = performance.now() - sent : (sent = last = performance.now(), gap = 0)
+  )
+  await new Promise(r => server.on('listening', r))
+  const sql = postgres({ host: '127.0.0.1', port: server.address().port, user: 'u', pass: 'p', max: 1, connect_timeout: 5 })
+  const code = await sql`select 1`.catch(e => e.code)
+  clearInterval(timer)
+  server.close()
+  return ['28P01 true true', code + ' ' + (took > 200) + ' ' + (gap < took / 4), await sql.end({ timeout: 0 })]
+})

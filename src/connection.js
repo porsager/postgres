@@ -674,15 +674,20 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
   }
 
   async function Authentication(x, type = x.readUInt32BE(5)) {
-    (
-      type === 3 ? AuthenticationCleartextPassword :
-      type === 5 ? AuthenticationMD5Password :
-      type === 10 ? SASL :
-      type === 11 ? SASLContinue :
-      type === 12 ? SASLFinal :
-      type !== 0 ? UnknownAuth :
-      noop
-    )(x, type)
+    try {
+      await (
+        type === 3 ? AuthenticationCleartextPassword :
+        type === 5 ? AuthenticationMD5Password :
+        type === 10 ? SASL :
+        type === 11 ? SASLContinue :
+        type === 12 ? SASLFinal :
+        type !== 0 ? UnknownAuth :
+        noop
+      )(x, type)
+    } catch (err) {
+      errored(err)
+      socket.destroy()
+    }
   }
 
   /* c8 ignore next 5 */
@@ -717,11 +722,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
   async function SASLContinue(x) {
     const res = x.toString('utf8', 9).split(',').reduce((acc, x) => (acc[x[0]] = x.slice(2), acc), {})
 
-    const saltedPassword = await crypto.pbkdf2Sync(
-      await Pass(),
-      Buffer.from(res.s, 'base64'),
-      parseInt(res.i), 32,
-      'sha256'
+    const pass = await Pass()
+    const saltedPassword = await new Promise((resolve, reject) =>
+      crypto.pbkdf2(pass, Buffer.from(res.s, 'base64'), parseInt(res.i), 32, 'sha256', (err, x) => err ? reject(err) : resolve(x))
     )
 
     const clientKey = await hmac(saltedPassword, 'Client Key')
