@@ -213,6 +213,46 @@ t('Startup rejects a SCRAM server nonce that does not extend the client nonce', 
   ['SASL_NONCE_MISMATCH', await refused(Buffer.concat([int32(10), Buffer.from('SCRAM-SHA-256\0\0')]))]
 )
 
+const scram = (iterations, salt, onresponse) => fake((socket, type, body) => {
+  type === 'startup' && socket.write(message('R', Buffer.concat([int32(10), Buffer.from('SCRAM-SHA-256\0\0')])))
+  if (type !== 'p')
+    return
+
+  if (!body.includes('n=*,r='))
+    return onresponse ? onresponse(socket, true) : socket.destroy()
+
+  onresponse && onresponse(socket)
+  socket.write(message('R', Buffer.concat([
+    int32(11),
+    Buffer.from('r=' + body.toString().split('r=')[1] + 'x,s=' + salt + ',i=' + iterations)
+  ])))
+})
+
+t('Startup rejects a SCRAM iteration count Postgres would not send', async() => {
+  const codes = []
+  for (const i of ['0', '-1', '', 'x', '4096x', ' 4096', '1e4', '0x10', '2147483648', '99999999999']) {
+    const x = await scram(i, 'c2FsdA==')
+    codes.push(await session({ port: [x.address().port], user: 'u', pass: 'p' }).catch(e => e.code))
+    x.close()
+  }
+  return [Array(10).fill('PROTOCOL_ERROR').join(), codes.join()]
+})
+
+t('Startup derives the SCRAM key without blocking the event loop', async() => {
+  let sent
+    , took
+    , gap = 0
+    , last = performance.now()
+  const timer = setInterval(() => (gap = Math.max(gap, performance.now() - last), last = performance.now()), 5)
+  const x = await scram(5000000, Buffer.from(String(Math.random())).toString('base64'), (socket, done) =>
+    done ? (took = performance.now() - sent, socket.destroy()) : (sent = performance.now(), gap = 0, last = sent)
+  )
+  await session({ port: [x.address().port], user: 'u', pass: 'p' }).catch(() => {})
+  clearInterval(timer)
+  x.close()
+  return ['true true', (took > 200) + ' ' + (gap < took / 4)]
+})
+
 t('Startup with ssl: require rejects a server without SSL', async() =>
   ['SSL_NOT_SUPPORTED', await refused(int32(0), { ssl: 'require' })]
 )

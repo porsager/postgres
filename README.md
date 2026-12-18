@@ -1909,7 +1909,7 @@ Whenever a message is received from Postgres which is not supported by this libr
 ##### PROTOCOL_ERROR
 > The server sent a message with an invalid length (-1)
 
-The server, or something between it and Postgres.js, sent a message whose length is below 4 bytes or above 1 GiB. The connection is closed, and its queries reject with this error or with a connection error caused by it.
+The server, or something between it and Postgres.js, sent a message whose length is below 4 bytes or above 1 GiB, or a SCRAM iteration count that is not a whole number from 1 to 2147483647, as Postgres allows. The connection is closed, and its queries reject with this error or with a connection error caused by it.
 
 ##### NUL_CHARACTER
 > The connection parameter database contains a NUL character
