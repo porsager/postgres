@@ -419,12 +419,18 @@ export function rowDescription(x, start, end, make = field) {
   const columns = new Array((x[start + 5] << 8) | x[start + 6])
   for (let i = start + 7, j = 0; j < columns.length; j++) {
     let zero = i
-    while (x[zero] !== 0)
+    while (zero < end && x[zero] !== 0)
       zero++
+    if (zero + 19 > end)
+      throw malformed('T')
     columns[j] = make(text(x, i, zero), u32(x, zero + 1), u16(x, zero + 5), u32(x, zero + 7))
     i = zero + 19
   }
   return columns
+}
+
+function malformed(type) {
+  return Object.assign(new Error('The server sent a malformed ' + type + ' message'), { code: 'PROTOCOL_ERROR' })
 }
 
 export function parameterDescription(x, start) {

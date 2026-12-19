@@ -242,6 +242,28 @@ t('Decode RowDescription', async() => {
   ]
 })
 
+t('A RowDescription with an unterminated column name throws PROTOCOL_ERROR instead of hanging', async() => {
+  const x = msg('T', i16(1), Buffer.from('name'))
+  let error
+  try {
+    p.rowDescription(x, 0, x.length)
+  } catch (e) {
+    error = e
+  }
+  return ['PROTOCOL_ERROR', error && error.code]
+})
+
+t('A RowDescription does not read column names past the end of the message', async() => {
+  const x = Buffer.concat([msg('T', i16(1), Buffer.from('name')), msg('Z', Buffer.from('I'))])
+  let error
+  try {
+    p.rowDescription(x, 0, x.length - 6)
+  } catch (e) {
+    error = e
+  }
+  return ['PROTOCOL_ERROR', error && error.code]
+})
+
 t('Decode ParameterDescription', async() => [
   '23,25,0',
   decode(p.parameterDescription, msg('t', i16(3), i32(23), i32(25), i32(0))).join()
