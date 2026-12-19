@@ -904,14 +904,23 @@ export function Connection(ready, options, events) {
   }
 
   function frame(type, x, start, end) {
+    let peeked
     if (!events.typed && stash === null && (type === 84 || type === 116)
-      && events.unknown(type === 84 ? p.rowDescription(x, start, end, oidOf) : p.parameterDescription(x, start))) {
+      && (peeked = peek(type, x, start, end)) && events.unknown(peeked)) {
       stash = { type, x: Buffer.from(x.subarray(start, end)) }
       frames.pause()
       return events.need(connection)
     }
 
     dispatch(type, x, start, end)
+  }
+
+  function peek(type, x, start, end) {
+    try {
+      return type === 84 ? p.rowDescription(x, start, end, oidOf) : p.parameterDescription(x, start)
+    } catch (_) {
+      return null
+    }
   }
 
   function go() {
@@ -941,7 +950,7 @@ export function Connection(ready, options, events) {
         type === 49 ? ParseComplete() :
         type === 51 ? null :
         type === 116 ? ParameterDescription(x, start) :
-        type === 84 ? RowDescription(x, start) :
+        type === 84 ? RowDescription(x, start, end) :
         type === 110 ? NoData() :
         type === 69 ? ErrorResponse(x, start, end) :
         type === 115 ? PortalSuspended() :
@@ -1006,8 +1015,8 @@ export function Connection(ready, options, events) {
     statement.seen.params = params.map((x, i) => oids[i] ? seen && seen[i] || 0 : x)
   }
 
-  function RowDescription(x, start) {
-    received(sent[0], p.rowDescription(x, start, 0, column))
+  function RowDescription(x, start, end) {
+    received(sent[0], p.rowDescription(x, start, end, column))
   }
 
   function NoData() {
