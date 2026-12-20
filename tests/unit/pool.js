@@ -1,6 +1,8 @@
+import { EventEmitter } from 'events'
 import v8 from 'v8'
 import vm from 'vm'
 import { t } from '../test.js'
+import postgres from '../../src/index.js'
 import { Queue } from '../../src/pool.js'
 
 const gc = globalThis.Bun ? () => globalThis.Bun.gc(true) : (v8.setFlagsFromString('--expose-gc'), vm.runInNewContext('gc'))
@@ -56,4 +58,67 @@ t('Queue stays small when items cycle through it without it ever draining (#747)
     q.push(q.shift())
   gc()
   return ['3 true', q.length + ' ' + (process.memoryUsage().heapUsed - before < 1024 * 1024)]
+})
+
+t('Pool prefers the most recently idle connection so burst connections can expire', async() => {
+  const ready = Buffer.concat([
+    Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0]), // AuthenticationOk
+    Buffer.from([0x5a, 0, 0, 0, 5, 0x49])        // ReadyForQuery ('I')
+  ])
+  const ok = Buffer.concat([
+    Buffer.from([0x43, 0, 0, 0, 13]),
+    Buffer.from('SELECT 1\0'),
+    Buffer.from([0x5a, 0, 0, 0, 5, 0x49])
+  ])
+  const hits = []
+  let nextId = 0
+  const sql = postgres({
+    host: '127.0.0.1',
+    port: 5432,
+    max: 2,
+    max_pipeline: 1,
+    fetch_types: false,
+    prepare: false,
+    socket: () => {
+      const id = ++nextId
+      const s = new EventEmitter()
+      let booted = false
+      s.write = data => {
+        if (!booted) {
+          booted = true
+          queueMicrotask(() => s.emit('data', ready))
+          return true
+        }
+        if (data[0] === 0x51) { // Query (simple)
+          hits.push(id)
+          queueMicrotask(() => s.emit('data', ok))
+        }
+        return true
+      }
+      s.end = () => queueMicrotask(() => s.emit('close', false))
+      s.destroy = () => queueMicrotask(() => s.emit('close', false))
+      s.pause = () => {}
+      s.resume = () => {}
+      s.ref = () => {}
+      s.unref = () => {}
+      return s
+    }
+  })
+  try {
+    // Hold two concurrent reservations so both connections open; release 1 then 2.
+    const r1 = await sql.reserve()
+    const r2 = await sql.reserve()
+    r1.release()
+    await new Promise(r => setImmediate(r))
+    r2.release()
+    await new Promise(r => setImmediate(r))
+
+    // Subsequent simple queries should keep hitting the most recently idle connection (2),
+    // leaving connection 1 untouched so it can age past idle_timeout.
+    await sql.unsafe('select 1').simple()
+    await sql.unsafe('select 1').simple()
+    return ['2,2', hits.join(',')]
+  } finally {
+    await sql.end({ timeout: 0 })
+  }
 })

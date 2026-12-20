@@ -53,6 +53,7 @@ export function Pool(options, types) {
     , retryTypes = null
     , typeRetries = 0
     , typesFailing = null
+    , idleSeq = 0
 
   const pool = {
     query,
@@ -272,6 +273,9 @@ export function Pool(options, types) {
       return (eager || need(), null)
 
     let best = null
+      , bestIdleSeq = -1
+      , preparedBest = null
+      , preparedIdleSeq = -1
       , load = 0
       , free = false
       , soon = false
@@ -283,14 +287,26 @@ export function Pool(options, types) {
       c.notables > 0 && (notables = true)
       const n = usable(c) ? inflight(c) : -1
       if (n === 0 || (n === 1 && typing(c))) {
-        if (any || c.prepared.has(statement.name))
-          return c
-        free || (best = c, load = n, free = true)
+        const seq = c.idleSeq || 0
+        if (any || c.prepared.has(statement.name)) {
+          if (!preparedBest || seq > preparedIdleSeq) {
+            preparedBest = c
+            preparedIdleSeq = seq
+          }
+        } else if (!free || seq > bestIdleSeq) {
+          best = c
+          bestIdleSeq = seq
+          load = n
+          free = true
+        }
       } else if (n > 0 && pipelined && n < options.max_pipeline && (!best || n < load)) {
         best = c
         load = n
       }
     }
+
+    if (preparedBest)
+      return preparedBest
 
     if (free)
       return best
@@ -614,6 +630,7 @@ export function Pool(options, types) {
     if (inflight(c) || c.lease)
       return
 
+    c.idleSeq = ++idleSeq
     options.unref_sockets && !c.loading && waiting.length === 0 && c.unref()
     if (!options.idle_timeout)
       return
