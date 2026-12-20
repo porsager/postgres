@@ -75,7 +75,7 @@ t('Recreate prepared statements on RevalidateCachedQuery error', async() => {
   ]
 })
 
-t('Reprepares a statement when a returned varchar changes width', async() => {
+t('Reprepares a statement when a result column changes width but keeps its type OID', async() => {
   const sql = postgres(options)
   const read = db => db`select value from pg_temp.widening where value = ${ 'initial' }`
   try {
@@ -86,6 +86,19 @@ t('Reprepares a statement when a returned varchar changes width', async() => {
     // A transaction cannot retry a stale statement, so this also checks the cache.
     const [next] = await sql.begin(read)
     return ['initial,initial', [first.value, next.value].join()]
+  } finally {
+    await sql.end()
+  }
+})
+
+t('Reprepares a statement when a result column changes collation', async() => {
+  const sql = postgres(options)
+  const read = () => sql`select value from pg_temp.collated where value = ${ 'initial' }`
+  try {
+    await sql`create temp table collated as select 'initial'::text as value`
+    await read()
+    await sql`alter table pg_temp.collated alter column value type text collate "C"`
+    return ['initial', (await read())[0].value]
   } finally {
     await sql.end()
   }

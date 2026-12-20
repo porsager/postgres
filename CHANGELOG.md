@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **A prepared statement recovers when a returned `varchar` changes width**. Widening the column kept the same type OID, so each call on the same connection could fail with `cached plan must not change result type`.
+- **Prepared statements recover from result type changes that preserve type OIDs**. Widening a `varchar` or changing a column's collation could cause every subsequent execution on the same connection to fail with `cached plan must not change result type`.
 - **A cursor returned while a batch is in flight frees its connection** (#1403). `return()` during a pending `next()` left the connection waiting for good. The cursor now closes after that batch.
 - **A cursor canceled before it is sent no longer stalls its reserved connection or transaction** (#1404). Inside `sql.reserve()` or `sql.begin()`, every later query on it waited forever.
 - **A cursor canceled while it fetches stops** (#1405). If the fetch finished before the cancel reached the server, the cursor fetched on, and inside `sql.begin` the cancel was lost. It now rejects with `57014`.
