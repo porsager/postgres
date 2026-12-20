@@ -593,7 +593,7 @@ export function Connection(ready, options, events) {
 
     try {
       if (x.verify) {
-        // Widening a varchar changes its type modifier but keeps the same OID.
+        // A column's type modifier or collation can change while its type OID stays the same.
         const previous = x.previous
             , invalidated = x.original && x.original.code === '0A000' && x.original.routine === 'RevalidateCachedQuery'
         if (previous && !invalidated && same(previous, params, columns)) {
