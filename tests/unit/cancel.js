@@ -271,3 +271,37 @@ t('Aborting a query while it is being described cancels it on the server and kee
   server.close()
   return ['57014,1', result + ',' + cancels]
 })
+
+t('A transaction cursor canceled again before its first cancel lands still ends its transaction', async() => {
+  const outcomes = []
+  for (const how of ['callback', 'iterator']) {
+    const clock = Clock()
+        , server = Server({ clock, random: { int: (a, b) => b, chance: () => false }, delay: 2, split: 0 })
+        , sql = postgres({
+          host: 'sim', port: 5432, user: 'sim', database: 'sim', max: 1, fetch_types: false,
+          max_lifetime: 0, idle_timeout: 0, timers: clock.timers,
+          socket: late(clock, server, 20)
+        })
+        , sleep = ms => new Promise(r => clock.timers.setTimeout(r, ms))
+        , result = []
+
+    let query
+    sql.begin(async sql => {
+      query = sql`select 1 as id, 1 as scope from rows(5)`
+      if (how === 'callback')
+        return query.cursor(1, () => sleep(10))
+      for await (const rows of query.cursor(1))
+        await sleep(10 * rows.length)
+    }).then(() => 'committed', e => e.code)
+      .then(x => (result.push(x), sql`select 2 as id, 0 as scope`))
+      .then(() => result.push('ran'), e => result.push(e.code))
+
+    clock.timers.setTimeout(() => query.cancel(), 23)
+    clock.timers.setTimeout(() => query.cancel(), 37)
+    await clock.run(1000)
+    outcomes.push(how + ' ' + (result.join(' ') || 'hung'))
+    sql.end({ timeout: 0 })
+    await clock.run(2000)
+  }
+  return ['callback 57014 ran,iterator 57014 ran', outcomes.join()]
+})
