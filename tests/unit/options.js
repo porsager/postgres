@@ -148,9 +148,33 @@ t('disable and false in the query of a url turn an option off', async() => {
 })
 
 t('An unsupported target_session_attrs throws', async() => [
-  'target_session_attrs any is not supported',
-  (() => { try { postgres({ target_session_attrs: 'any' }) } catch (e) { return e.message } })()
+  'target_session_attrs nope is not supported',
+  (() => { try { postgres({ target_session_attrs: 'nope' }) } catch (e) { return e.message } })()
 ])
+
+t('target_session_attrs any is no requirement, and overrides the url and PGTARGETSESSIONATTRS', async() => {
+  const before = process.env.PGTARGETSESSIONATTRS
+      , attrs = (env, url, options) => {
+        process.env.PGTARGETSESSIONATTRS = env
+        return postgres(url, { max: 1, ...options }).options.target_session_attrs
+      }
+  try {
+    return [
+      'null null null primary',
+      [
+        attrs('any', 'postgres://u@h/db'),
+        attrs('primary', 'postgres://u@h/db?target_session_attrs=any'),
+        attrs('primary', 'postgres://u@h/db?target_session_attrs=standby', { target_session_attrs: 'any' }),
+        attrs('any', 'postgres://u@h/db?target_session_attrs=primary')
+      ].map(String).join(' ')
+    ]
+  } finally {
+    if (before === undefined)
+      delete process.env.PGTARGETSESSIONATTRS
+    else
+      process.env.PGTARGETSESSIONATTRS = before
+  }
+})
 
 t('sql.array() is removed, and says so', async() => [
   'ARRAY_REMOVED',
