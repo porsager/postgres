@@ -640,6 +640,9 @@ function withCertificates(ssl, files) {
 
 function tsa(o, url, env) {
   const x = o.target_session_attrs || url.searchParams.get('target_session_attrs') || env.PGTARGETSESSIONATTRS
+  if (x === 'any')
+    return null
+
   if (!x || ['read-write', 'read-only', 'primary', 'standby', 'prefer-standby'].includes(x))
     return x
 

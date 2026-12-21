@@ -329,7 +329,7 @@ declare namespace postgres {
     /** Run-time parameters sent at startup */
     connection?: Partial<ConnectionParameters> | undefined
     /** For several hosts: which kind of server to settle on @default process.env.PGTARGETSESSIONATTRS */
-    target_session_attrs?: 'read-write' | 'read-only' | 'primary' | 'standby' | 'prefer-standby' | null | undefined
+    target_session_attrs?: 'any' | 'read-write' | 'read-only' | 'primary' | 'standby' | 'prefer-standby' | null | undefined
 
     /** Publications for `sql.subscribe` @default 'alltables' */
     publications?: string | undefined
