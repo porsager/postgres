@@ -679,6 +679,7 @@ export function Connection(ready, options, events) {
       x === fence && (fence = null)
       uncost(x)
       settleError(x, Errors.generic('57014', 'canceling statement due to user request'))
+      x.origin && unfence(x.origin)
       release()
       return Promise.resolve()
     }
