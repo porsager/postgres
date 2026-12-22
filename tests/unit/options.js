@@ -38,6 +38,11 @@ t('A port array supplies the first resolved port for a Unix socket', async() => 
   parsed('postgres://u@%2Ftmp:5433,h:5432/db', { port: [5434, 5435] })
 ])
 
+t('An empty port array keeps the URL port for a Unix socket', async() => [
+  JSON.stringify([['/tmp'], [], 'u', '', 'db', '/tmp/.s.PGSQL.5433']),
+  parsed('postgres://u@%2Ftmp:5433/db', { port: [] })
+])
+
 t('A host in the query of a url, as libpq reads it (#984)', async() => [
   JSON.stringify([['/run/postgresql'], [5432], 'u', '', 'db', '/run/postgresql/.s.PGSQL.5432']),
   parsed('postgres://u@localhost/db?host=/run/postgresql')
