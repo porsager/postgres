@@ -553,7 +553,7 @@ function parseOptions(a, b) {
   const options = {
     host            : targets.map(x => x[0]),
     port            : port,
-    path            : o.path || targets[0][0].indexOf('/') > -1 && targets[0][0] + '/.s.PGSQL.' + port[0],
+    path            : o.path || targets[0][0].indexOf('/') > -1 && targets[0][0] + '/.s.PGSQL.' + (port[0] === undefined ? targets[0][1] || '' : port[0]),
     database        : o.database || o.db || query.dbname || (url.url.pathname || '').slice(1) || env.PGDATABASE || (typeof user === 'function' ? null : user),
     user            : user,
     pass            : o.pass || o.password || query.password || url.url.password || env.PGPASSWORD || '',
