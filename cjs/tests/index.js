@@ -2734,3 +2734,32 @@ t('A large SCRAM iteration count does not block the event loop', { timeout: 10 }
   server.close()
   return ['28P01 true true', code + ' ' + (took > 200) + ' ' + (gap < took / 4), await sql.end({ timeout: 0 })]
 })
+
+t('A RowDescription with an unterminated column name rejects the query', { timeout: 5 }, async() => {
+  const frame = (type, body) => {
+    const x = Buffer.concat([Buffer.from(type), Buffer.alloc(4), body])
+    x.writeInt32BE(body.length + 4, 1)
+    return x
+  }
+  const server = net.createServer(socket => {
+    let started = false
+    socket.on('error', () => socket.destroy())
+    socket.on('data', () => {
+      if (!started) {
+        started = true
+        return socket.write(Buffer.concat([frame('R', Buffer.alloc(4)), frame('Z', Buffer.from('I'))]))
+      }
+      socket.write(Buffer.concat([
+        frame('1', Buffer.alloc(0)),
+        frame('t', Buffer.alloc(2)),
+        frame('T', Buffer.concat([Buffer.from([0, 1]), Buffer.from('name')])),
+        frame('Z', Buffer.from('I'))
+      ]))
+    })
+  }).listen(0, '127.0.0.1')
+  await new Promise(r => server.on('listening', r))
+  const sql = postgres({ host: '127.0.0.1', port: server.address().port, user: 'u', max: 1, fetch_types: false })
+  const code = await sql`select 1`.catch(e => e.code)
+  server.close()
+  return ['ERR_OUT_OF_RANGE', code, await sql.end({ timeout: 0 })]
+})

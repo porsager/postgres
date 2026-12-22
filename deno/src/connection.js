@@ -655,7 +655,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
 
     for (let i = 0; i < length; ++i) {
       start = index
-      while (x[index++] !== 0);
+      while (index < x.length && x[index++] !== 0);
       const table = x.readUInt32BE(index)
       const number = x.readUInt16BE(index + 4)
       const type = x.readUInt32BE(index + 6)
@@ -838,7 +838,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
       return
 
     let index = 9
-    while (x[index++] !== 0);
+    while (index < x.length && x[index++] !== 0);
     onnotify(
       x.toString('utf8', 9, index - 1),
       x.toString('utf8', index, x.length - 1)
