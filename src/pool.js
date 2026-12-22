@@ -739,11 +739,11 @@ export function Pool(options, types) {
         if (released)
           return q.reject(queryError(ended(x), q, options.debug))
 
-        queries.forEach(y => y.settled && queries.delete(y))
         queries.add(q)
         chain = chain.then(() => new Promise(resolve => {
+          const done = () => (queries.delete(q), resolve())
           q.onwrite = resolve
-          q.watch(resolve, resolve)
+          q.watch(done, done)
           query(q, x)
         }))
       },

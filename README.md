@@ -716,7 +716,7 @@ await tx.catch(error => error.code === '57014' ? null : Promise.reject(error))
 const reserved = await sql.reserve().signal(AbortSignal.timeout(5000))
 ```
 
-`cancel()` on a transaction's `sql` or a reserved connection cancels every query on it that hasn't finished, as if `.cancel()` were called on each. In `sql.begin` that covers the whole transaction, savepoints included, and a canceled statement rolls it back as any failed query does; a cursor parked between batches is stopped by the client, so if the callback catches its error the transaction goes on. Queries sent on it after the call are not affected.
+`cancel()` on a transaction's `sql` or a reserved connection cancels every query on it that hasn't finished, as if `.cancel()` were called on each. In `sql.begin` that covers the whole transaction, savepoints included, and a canceled query rolls it back as any failed query does, even if its error is caught. A cursor read with `for await` and waiting between batches is the exception: the client stops it, so if the callback catches its error the transaction goes on. Queries sent on it after the call are not affected.
 
 ```js
 await sql.begin(async sql => {
