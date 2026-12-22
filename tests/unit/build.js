@@ -137,3 +137,29 @@ t('Building does not run the query', async() => {
   await new Promise(r => setTimeout(r, 10))
   return [false, ran]
 })
+
+const temporal = typeof Temporal === 'object' && process.versions.node.split('.')[0] > 18
+
+temporal && t('In list of Temporal dates', async() => {
+  const dates = [Temporal.PlainDate.from('2026-12-21'), Temporal.PlainDate.from('2026-12-22')]
+  return [
+    JSON.stringify(['select 1 where x in ($1,$2)', dates]),
+    show(sql`select 1 where x in ${ sql(dates) }`)
+  ]
+})
+
+temporal && t('In list of one Temporal date', async() => {
+  const date = Temporal.PlainDate.from('2026-12-21')
+  return [
+    JSON.stringify(['select 1 where x in ($1)', [date]]),
+    show(sql`select 1 where x in ${ sql([date]) }`)
+  ]
+})
+
+temporal && t('Values helper with Temporal instants', async() => {
+  const xs = [Temporal.Instant.from('2026-12-21T12:00:00Z'), Temporal.Instant.from('2026-12-22T12:00:00Z')]
+  return [
+    JSON.stringify(['values ($1,$2)', xs]),
+    show(sql`values ${ sql(xs) }`)
+  ]
+})
