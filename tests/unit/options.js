@@ -23,6 +23,21 @@ t('A percent-encoded socket directory as the host of a url (#1057)', async() => 
   parsed('postgres://u@%2Fvar%2Frun%2Fpostgresql:5433/db')
 ])
 
+t('A port option overrides the URL port for a Unix socket', async() => [
+  JSON.stringify([['/tmp'], [5434], 'u', '', 'db', '/tmp/.s.PGSQL.5434']),
+  parsed('postgres://u@%2Ftmp:5433/db', { port: 5434 })
+])
+
+t('A port query parameter overrides the URL port for a Unix socket', async() => [
+  JSON.stringify([['/tmp'], [5434], 'u', '', 'db', '/tmp/.s.PGSQL.5434']),
+  parsed('postgres://u@%2Ftmp:5433/db?port=5434')
+])
+
+t('A port array supplies the first resolved port for a Unix socket', async() => [
+  JSON.stringify([['/tmp', 'h'], [5434, 5435], 'u', '', 'db', '/tmp/.s.PGSQL.5434']),
+  parsed('postgres://u@%2Ftmp:5433,h:5432/db', { port: [5434, 5435] })
+])
+
 t('A host in the query of a url, as libpq reads it (#984)', async() => [
   JSON.stringify([['/run/postgresql'], [5432], 'u', '', 'db', '/run/postgresql/.s.PGSQL.5432']),
   parsed('postgres://u@localhost/db?host=/run/postgresql')
