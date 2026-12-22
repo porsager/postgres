@@ -1,5 +1,5 @@
 import { Errors } from './errors.js'
-import { Parameter, infer } from './types.js'
+import { Parameter, infer, temporal } from './types.js'
 
 export const isQuery = Symbol('query')
 
@@ -326,7 +326,7 @@ function valuesBuilder(first, columns, o) {
 
 function isRow(x) {
   return x !== null && typeof x === 'object' && !isFragment(x)
-    && !(x instanceof Date || x instanceof Uint8Array || x instanceof Parameter)
+    && !(x instanceof Date || x instanceof Uint8Array || x instanceof Parameter || temporal(x))
 }
 
 function values(first, rest, o) {

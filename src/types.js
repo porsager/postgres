@@ -433,7 +433,7 @@ function serializeDate(x) {
     : String(year > 0 ? year : 1 - year).padStart(4, '0') + iso.slice(-20) + (year > 0 ? '' : ' BC')
 }
 
-function temporal(x) {
+export function temporal(x) {
   return x !== null && typeof x === 'object' && temporals.has(x[Symbol.toStringTag])
 }
 
