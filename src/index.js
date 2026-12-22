@@ -512,7 +512,7 @@ function parseOptions(a, b) {
       , url = parseUrl(a)
       , query = [...url.url.searchParams].reduce((a, [b, c]) => (a[b] = c, a), {})
       , targets = hosts(o, query, url, env)
-      , port = o.port || query.port || env.PGPORT || 5432
+      , port = ports(o.port || query.port || env.PGPORT || 5432, targets, o.port || query.port)
       , user = o.user || o.username || query.user || url.url.username || env.PGUSERNAME || env.PGUSER || osUsername()
 
   o.no_prepare && (o.prepare = false)
@@ -552,8 +552,8 @@ function parseOptions(a, b) {
 
   const options = {
     host            : targets.map(x => x[0]),
-    port            : ports(port, targets, o.port || query.port),
-    path            : o.path || targets[0][0].indexOf('/') > -1 && targets[0][0] + '/.s.PGSQL.' + (targets[0][1] || String(port).split(',')[0]),
+    port            : port,
+    path            : o.path || targets[0][0].indexOf('/') > -1 && targets[0][0] + '/.s.PGSQL.' + port[0],
     database        : o.database || o.db || query.dbname || (url.url.pathname || '').slice(1) || env.PGDATABASE || (typeof user === 'function' ? null : user),
     user            : user,
     pass            : o.pass || o.password || query.password || url.url.password || env.PGPASSWORD || '',
