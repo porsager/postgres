@@ -193,6 +193,15 @@ t('Parse built-in arrays without a fetch', async() => [
   ].map(show).join('|')
 ])
 
+t('An array value that ends early is parsed without hanging', async() => [
+  '[string:a]|[string:a]|[[string:1]]',
+  [
+    parse(1009, '{a'),
+    parse(1009, '{"a'),
+    parse(1009, '{{1')
+  ].map(show).join('|')
+])
+
 t('Parse infinity in timestamp arrays', async() => [
   '[number:Infinity,number:-Infinity,null]',
   show(parse(1185, '{infinity,-infinity,NULL}'))

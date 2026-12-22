@@ -382,13 +382,13 @@ export function parseArray(x, parse, delimiter = ',') {
         xs.push(level())
       } else if (x[i] === '"') {
         let s = ''
-        for (i++; x[i] !== '"'; i++)
+        for (i++; i < x.length && x[i] !== '"'; i++)
           s += x[i] === '\\' ? x[++i] : x[i]
         i++
         xs.push(parse ? parse(s) : s)
       } else {
         const start = i
-        while (x[i] !== delimiter && x[i] !== '}')
+        while (i < x.length && x[i] !== delimiter && x[i] !== '}')
           i++
         const s = x.slice(start, i)
         xs.push(s === 'NULL' ? null : parse ? parse(s) : s)

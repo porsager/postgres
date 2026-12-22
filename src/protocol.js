@@ -399,8 +399,9 @@ export function error(x, start, end) {
   const fields = {}
   for (let i = start + 5; i < end - 1;) {
     const zero = x.indexOf(0, i + 1)
-    fields[errorFields[x[i]] || String.fromCharCode(x[i])] = x.toString('utf8', i + 1, zero)
-    i = zero + 1
+        , stop = zero === -1 || zero > end ? end : zero
+    fields[errorFields[x[i]] || String.fromCharCode(x[i])] = x.toString('utf8', i + 1, stop)
+    i = stop + 1
   }
 
   fields.severity || (fields.severity = fields.severity_local)
