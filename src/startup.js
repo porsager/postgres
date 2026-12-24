@@ -303,6 +303,9 @@ function Auth({ user, pass, binding = 'prefer', require = null, socket }) {
     if ((type === 3 || type === 5) && binding === 'require')
       throw unbound('the server asked for ' + (type === 3 ? 'a cleartext' : 'an MD5') + ' password')
 
+    if ((type === 10 && nonce) || (type === 11 && (!nonce || signature)))
+      throw Errors.generic('PROTOCOL_ERROR', 'The server sent SASL authentication messages out of order')
+
     return type === 0 ? ok()
       : type === 3 ? p.Password(await password())
       : type === 5 ? p.Password('md5' + md5(Buffer.concat([Buffer.from(md5(await password() + user)), x.subarray(9, 13)])))

@@ -253,6 +253,42 @@ t('Startup derives the SCRAM key without blocking the event loop', async() => {
   return ['true true', (took > 200) + ' ' + (gap < took / 4)]
 })
 
+t('Startup refuses SASL messages out of order without sending a proof', async() => {
+  const sasl = Buffer.concat([int32(10), Buffer.from('SCRAM-SHA-256\0\0')])
+      , first = 'r=undefinedx,s=c2FsdA==,i=4096'
+      , results = []
+
+  for (const [options, script] of [
+    [{ channel_binding: 'require' }, { startup: [11, first] }],
+    [{ require_auth: 'scram-sha-256' }, { startup: [11, first] }],
+    [{}, { startup: [11, first] }],
+    [{}, { startup: [10], initial: [10] }],
+    [{}, { startup: [10], initial: [11], response: [11] }]
+  ]) {
+    let proof = false
+    const x = await fake((socket, type, body) => {
+      const step = type === 'startup' ? 'startup'
+        : body.includes('n=*,r=') ? 'initial'
+        : 'response'
+      step === 'response' && (proof = String(body).includes(',p='))
+      const [code, text] = script[step] || []
+      if (!code)
+        return socket.destroy()
+
+      const nonce = step === 'initial' && String(body).split('r=')[1]
+      socket.write(message('R', code === 10 ? sasl : Buffer.concat([
+        int32(code),
+        Buffer.from(text || 'r=' + nonce + 'x,s=c2FsdA==,i=4096')
+      ])))
+    })
+    const code = await session({ port: [x.address().port], user: 'u', pass: 'p', ...options }).catch(e => e.code)
+    results.push(code + (script.response || !proof ? '' : ' with proof'))
+    x.close()
+  }
+
+  return [Array(5).fill('PROTOCOL_ERROR').join(), results.join()]
+})
+
 t('Startup with ssl: require rejects a server without SSL', async() =>
   ['SSL_NOT_SUPPORTED', await refused(int32(0), { ssl: 'require' })]
 )
