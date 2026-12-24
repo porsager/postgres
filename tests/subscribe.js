@@ -176,6 +176,42 @@ t('subscribe with an uppercase command', { timeout: 10 }, async() => {
   return ['a', seen.join(), await done()]
 })
 
+t('subscribe to a table whose name starts with a command', { timeout: 10 }, async() => {
+  const { sql, done } = await replicating()
+      , seen = []
+
+  await sql`drop table if exists deleted_test`
+  await sql`create table deleted_test (id serial primary key, name text)`
+  const all = await sql.subscribe('deleted_test', (row, { command }) => seen.push(command + ' ' + row.name))
+  const one = await sql.subscribe('deleted_test=2', (row, { command }) => seen.push(command + ' row ' + row.id))
+  await sql`insert into deleted_test (name) values ('a')`
+  await sql`insert into deleted_test (name) values ('b')`
+  await until(() => seen.length === 3)
+  await all.unsubscribe()
+  await one.unsubscribe()
+
+  await sql`drop table deleted_test`
+  return ['insert a,insert b,insert row 2', seen.join(), await done()]
+})
+
+t('subscribe to a table with a one letter name', { timeout: 10 }, async() => {
+  const { sql, done } = await replicating()
+      , seen = []
+
+  await sql`drop table if exists t`
+  await sql`create table t (id text primary key)`
+  const all = await sql.subscribe('insert:t', row => seen.push(row.id))
+  const one = await sql.subscribe('insert:t=a.b', row => seen.push('row ' + row.id))
+  await sql`insert into t values ('a')`
+  await sql`insert into t values ('a.b')`
+  await until(() => seen.length === 3)
+  await all.unsubscribe()
+  await one.unsubscribe()
+
+  await sql`drop table t`
+  return ['a,a.b,row a.b', seen.join(), await done()]
+})
+
 t('subscribe with a persistent slot resumes where it left off', { timeout: 10 }, async() => {
   const { sql, done, replica } = await replicating('postgresjs_resume')
       , seen = []
