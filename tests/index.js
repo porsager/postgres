@@ -696,6 +696,15 @@ t('Transform nested json in arrays', async() => {
   return ['aBcD', (await sql`select '[{"a_b":1},{"c_d":2}]'::jsonb as x`)[0].x.map(Object.keys).join('')]
 })
 
+t('A JSON key renamed to __proto__ stays an own key', async() => {
+  const sql = postgres({
+    ...options,
+    transform: postgres.camel
+  })
+  const x = (await sql`select '{"bio":"hi","___proto____":{"website":"x"}}'::jsonb as x`)[0].x
+  return ['bio,__proto__ true undefined', [Object.keys(x).join(), Object.getPrototypeOf(x) === Object.prototype, typeof x.website].join(' ')]
+})
+
 t('Transform deeply nested json object in arrays', async() => {
   const sql = postgres({
     ...options,

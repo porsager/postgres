@@ -341,7 +341,9 @@ function createJsonTransform(fn) {
     return typeof x === 'object' && x !== null && (column.type === 114 || column.type === 3802)
       ? Array.isArray(x)
         ? x.map(x => jsonTransform(x, column))
-        : Object.entries(x).reduce((acc, [k, v]) => Object.assign(acc, { [fn(k)]: jsonTransform(v, column) }), {})
+        : Object.entries(x).reduce((acc, [k, v]) => Object.defineProperty(acc, fn(k), {
+          value: jsonTransform(v, column), enumerable: true, writable: true, configurable: true
+        }), {})
       : x
   }
 }
