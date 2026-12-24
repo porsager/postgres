@@ -71,6 +71,15 @@ t('Transform json keys ending with an underscore', async() => {
   return ['a_,bC_', Object.keys((await sql`select '{"a_":1,"b_c_":2}'::jsonb as x`)[0].x).join()]
 })
 
+t('A JSON key renamed to __proto__ stays an own key', async() => {
+  const sql = postgres({
+    ...options,
+    transform: postgres.camel
+  })
+  const x = (await sql`select '{"bio":"hi","___proto____":{"website":"x"}}'::jsonb as x`)[0].x
+  return ['bio,__proto__ true undefined', [Object.keys(x).join(), Object.getPrototypeOf(x) === Object.prototype, typeof x.website].join(' ')]
+})
+
 t('Transform deeply nested json object in arrays', async() => {
   const sql = postgres({
     ...options,

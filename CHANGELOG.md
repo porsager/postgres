@@ -30,6 +30,7 @@
 - **A pool that was refused connections opens more once the server accepts them again** (#1395). After a failed connection attempt, such as `53300` for too many connections, queries were pipelined onto the connections still open and no further attempt was made while any of them stayed open, so the pool kept that size until every connection had closed. Once the backoff has passed, a query waits for a new connection again, so the pool retries and grows back towards `max`.
 - **SCRAM authentication derives its key without blocking the event loop, and accepts only an iteration count Postgres can send.**
 - **SCRAM authentication refuses SASL messages that arrive out of order, as libpq does.**
+- **A JSON key that a transform renames to `__proto__` stays an own key, as `JSON.parse` keeps it.**
 - **An array value or error message that ends early is decoded without hanging.**
 
 ## v4.3.0 - 8 December 2026
