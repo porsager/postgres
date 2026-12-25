@@ -4,6 +4,7 @@ import postgres from '../../src/index.js'
 import cases from './build.cases.js'
 
 const sql = postgres({ host: 'localhost', port: 1, max: 1 })
+const sqlNull = postgres({ host: 'localhost', port: 1, max: 1, transform: { undefined: null } })
 const show = q => JSON.stringify([q.text, q.parameters])
 
 cases.forEach(([name, fn, text, parameters]) =>
@@ -59,6 +60,16 @@ t('Undefined values in any row of a multi row insert throw, whatever the order (
     () => sql`insert into x ${ sql([{ a: 1, b: 1 }, { a: 2, b: undefined }]) }`,
     () => sql`insert into x ${ sql([{ a: 2, b: undefined }, { a: 1, b: 1 }]) }`
   ].map(fn => { try { fn().text } catch (e) { return e.code } }).join(' ')
+])
+
+t('Columns of a multi row insert or values come from every row, not only the first (#1428)', async() => [
+  'UNDEFINED_VALUE ["insert into x (\\"a\\",\\"b\\")values($1,$2),($3,$4)",[1,null,2,"kept"]] ["select * from (values ($1,$2),($3,$4)) as v",[1,null,2,"kept"]] ["insert into x (\\"a\\")values($1),($2)",[1,2]]',
+  [
+    () => sql`insert into x ${ sql([{ a: 1 }, { a: 2, b: 'kept' }]) }`,
+    () => sqlNull`insert into x ${ sql([{ a: 1 }, { a: 2, b: 'kept' }]) }`,
+    () => sqlNull`select * from (values ${ sql([{ a: 1 }, { a: 2, b: 'kept' }]) }) as v`,
+    () => sql`insert into x ${ sql([{ a: 1, b: 'ignored' }, { a: 2 }], 'a') }`
+  ].map(fn => { try { return show(fn()) } catch (e) { return e.code } }).join(' ')
 ])
 
 t('Insert helper after a quoted schema and an unquoted table (#1304)', async() => [

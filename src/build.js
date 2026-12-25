@@ -331,7 +331,7 @@ function isRow(x) {
 
 function values(first, rest, o) {
   const rows = Array.isArray(first) && first.length > 0 && isRow(first[0])
-      , picked = columns(rows ? first[0] : first, rest)
+      , picked = columns(rows ? first[0] : first, rest, rows ? first : null)
 
   return valuesBuilder(rows ? first : [first], picked, o)
 }
@@ -352,14 +352,21 @@ function insert(first, rest, o) {
   if (Array.isArray(first) && first.every(x => typeof x === 'string'))
     return '(' + escapeIdentifiers(first.concat(rest.flat()), o) + ')'
 
-  const picked = columns(Array.isArray(first) ? first[0] || {} : first, rest)
+  const picked = columns(Array.isArray(first) ? first[0] || {} : first, rest, Array.isArray(first) ? first : null)
   picked.length || empty('insert')
 
   return '(' + escapeIdentifiers(picked, o) + ')values' + valuesBuilder(Array.isArray(first) ? first : [first], picked, o)
 }
 
-function columns(first, rest) {
-  return rest.length ? rest.flat() : Object.keys(first)
+function columns(first, rest, rows) {
+  if (rest.length)
+    return rest.flat()
+
+  // A later row can have keys that the first row lacks: take the keys of every row, so that such a
+  // value is not dropped silently, and a row without the key fails like any other undefined value
+  return rows
+    ? [...new Set(rows.flatMap(row => isRow(row) ? Object.keys(row) : []))]
+    : Object.keys(first)
 }
 
 function empty(x) {
