@@ -163,9 +163,11 @@ function clock(x, i, end, zoned) {
     const sign = x[at]
     if ((sign !== 43 && sign !== 45) || (end - at !== 3 && (end - at !== 6 || x[at + 3] !== 58)))
       return NaN
-    offset = digits(x, at + 1, 2) * 60 + (end - at === 6 ? digits(x, at + 4, 2) : 0)
-    if (offset < 0 || digits(x, at + 1, 2) < 0 || (end - at === 6 && digits(x, at + 4, 2) < 0))
+    const h = digits(x, at + 1, 2)
+        , m = end - at === 6 ? digits(x, at + 4, 2) : 0
+    if (h < 0 || m < 0)
       return NaN
+    offset = h * 60 + m
     sign === 45 && (offset = -offset)
     at = end
   }
@@ -372,6 +374,7 @@ export function infer(x) {
 
 export function parseArray(x, parse, delimiter = ',') {
   let i = x[0] === '[' ? x.indexOf('=') + 1 : 0
+    , slash = 0
   return level()
 
   function level() {
@@ -381,14 +384,26 @@ export function parseArray(x, parse, delimiter = ',') {
       if (x[i] === '{') {
         xs.push(level())
       } else if (x[i] === '"') {
-        let s = ''
-        for (i++; x[i] !== '"'; i++)
-          s += x[i] === '\\' ? x[++i] : x[i]
-        i++
+        let start = ++i
+          , s = ''
+          , quote = x.indexOf('"', start)
+        if (slash !== -1 && slash < start)
+          slash = x.indexOf('\\', start)
+        while (slash !== -1 && slash < quote) {
+          s += x.slice(start, slash)
+          start = slash + 1
+          if (quote === start)
+            quote = x.indexOf('"', start + 1)
+          slash = x.indexOf('\\', start + 1)
+        }
+        if (quote === -1)
+          break
+        s = s ? s + x.slice(start, quote) : x.slice(start, quote)
+        i = quote + 1
         xs.push(parse ? parse(s) : s)
       } else {
         const start = i
-        while (x[i] !== delimiter && x[i] !== '}')
+        while (x[i] !== delimiter && x[i] !== '}' && i < x.length)
           i++
         const s = x.slice(start, i)
         xs.push(s === 'NULL' ? null : parse ? parse(s) : s)
@@ -398,6 +413,12 @@ export function parseArray(x, parse, delimiter = ',') {
     i++
     return xs
   }
+}
+
+function escapeArrayElement(s) {
+  if (s.indexOf('\\') === -1 && s.indexOf('"') === -1)
+    return '"' + s + '"'
+  return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'
 }
 
 export function serializeArray(xs, serialize = string, delimiter = ',', undefinedValue) {
@@ -413,7 +434,7 @@ export function serializeArray(xs, serialize = string, delimiter = ',', undefine
       ? serializeArray(x, serialize, delimiter, undefinedValue)
       : x === null
         ? 'NULL'
-        : '"' + ('' + serialize(x)).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'
+        : escapeArrayElement('' + serialize(x))
   }
   return '{' + items.join(delimiter) + '}'
 }
@@ -515,17 +536,34 @@ function parseTimestamp(x) {
 }
 
 export const toCamel = x => {
-  let str = x.slice(0, 1)
-  for (let i = 1; i < x.length; i++)
-    str += x[i] === '_' && i < x.length - 1 ? x[++i].toUpperCase() : x[i]
-  return str
+  let idx = x.indexOf('_', 1)
+  if (idx === -1)
+    return x
+  let str = ''
+    , start = 0
+  while (idx !== -1 && idx < x.length - 1) {
+    str += x.slice(start, idx) + x[idx + 1].toUpperCase()
+    start = idx + 2
+    idx = x.indexOf('_', start)
+  }
+  return str + x.slice(start)
 }
 
 export const toPascal = x => {
-  let str = x.slice(0, 1).toUpperCase()
-  for (let i = 1; i < x.length; i++)
-    str += x[i] === '_' && i < x.length - 1 ? x[++i].toUpperCase() : x[i]
-  return str
+  if (!x)
+    return ''
+  const first = x[0].toUpperCase()
+  let idx = x.indexOf('_', 1)
+  if (idx === -1)
+    return first + x.slice(1)
+  let str = first
+    , start = 1
+  while (idx !== -1 && idx < x.length - 1) {
+    str += x.slice(start, idx) + x[idx + 1].toUpperCase()
+    start = idx + 2
+    idx = x.indexOf('_', start)
+  }
+  return str + x.slice(start)
 }
 
 export const toKebab = x => x.replace(/_/g, '-')
@@ -556,11 +594,21 @@ function createJsonTransform(fn) {
   return jsonTransform
 
   function jsonTransform(x, column) {
-    return typeof x === 'object' && x !== null && (column.type === 114 || column.type === 3802)
-      ? Array.isArray(x)
-        ? x.map(x => jsonTransform(x, column))
-        : Object.entries(x).reduce((acc, [k, v]) => Object.assign(acc, { [fn(k)]: jsonTransform(v, column) }), {})
-      : x
+    if (typeof x !== 'object' || x === null || (column.type !== 114 && column.type !== 3802))
+      return x
+    if (Array.isArray(x))
+      return x.map(v => jsonTransform(v, column))
+    const out = {}
+    for (const k in x) {
+      if (Object.hasOwn(x, k)) {
+        const key = fn(k)
+            , val = jsonTransform(x[k], column)
+        key === '__proto__'
+          ? Object.defineProperty(out, key, { value: val, enumerable: true, writable: true, configurable: true })
+          : out[key] = val
+      }
+    }
+    return out
   }
 }
 

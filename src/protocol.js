@@ -22,12 +22,24 @@ class Out {
   }
 
   end() {
-    this.b.writeInt32BE(this.length - this.at - 1, this.at + 1)
+    const v = this.length - this.at - 1
+        , i = this.at + 1
+        , b = this.b
+    b[i] = v >>> 24
+    b[i + 1] = v >>> 16
+    b[i + 2] = v >>> 8
+    b[i + 3] = v
     return this
   }
 
   endUntyped() {
-    this.b.writeInt32BE(this.length - this.at, this.at)
+    const v = this.length - this.at
+        , i = this.at
+        , b = this.b
+    b[i] = v >>> 24
+    b[i + 1] = v >>> 16
+    b[i + 2] = v >>> 8
+    b[i + 3] = v
     return this
   }
 
@@ -54,10 +66,16 @@ class Out {
   value(x) {
     if (x === null || x === undefined)
       return this.i32(-1)
+    this.fit(4)
     const n = this.length
     this.length = n + 4
     this.bytes(x)
-    this.b.writeInt32BE(this.length - n - 4, n)
+    const v = this.length - n - 4
+        , b = this.b
+    b[n] = v >>> 24
+    b[n + 1] = v >>> 16
+    b[n + 2] = v >>> 8
+    b[n + 3] = v
     return this
   }
 
@@ -69,22 +87,33 @@ class Out {
 
   i16(x) {
     this.fit(2)
-    this.b.writeInt16BE(x, this.length)
-    this.length += 2
+    const i = this.length
+        , b = this.b
+    b[i] = x >>> 8
+    b[i + 1] = x
+    this.length = i + 2
     return this
   }
 
   u16(x) {
     this.fit(2)
-    this.b.writeUInt16BE(x, this.length)
-    this.length += 2
+    const i = this.length
+        , b = this.b
+    b[i] = x >>> 8
+    b[i + 1] = x
+    this.length = i + 2
     return this
   }
 
   i32(x) {
     this.fit(4)
-    this.b.writeInt32BE(x, this.length)
-    this.length += 4
+    const i = this.length
+        , b = this.b
+    b[i] = x >>> 24
+    b[i + 1] = x >>> 16
+    b[i + 2] = x >>> 8
+    b[i + 3] = x
+    this.length = i + 4
     return this
   }
 
@@ -326,7 +355,7 @@ export function Frames(onframe, shared = false, onerror = null) {
     if (left < 5)
       return start(5)
 
-    const length = data.readInt32BE(at + 1)
+    const length = (data[at + 1] << 24) | (data[at + 2] << 16) | (data[at + 3] << 8) | data[at + 4]
     if (invalid(data[at], length))
       return
 
@@ -428,9 +457,9 @@ export function rowDescription(x, start, end, make = field) {
 }
 
 export function parameterDescription(x, start) {
-  const oids = new Array(x.readUInt16BE(start + 5))
+  const oids = new Array(u16(x, start + 5))
   for (let j = 0; j < oids.length; j++)
-    oids[j] = x.readUInt32BE(start + 7 + j * 4)
+    oids[j] = u32(x, start + 7 + j * 4)
 
   return oids
 }
