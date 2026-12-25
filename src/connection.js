@@ -173,6 +173,8 @@ export function Connection(ready, options, events) {
     if (x.kind === 'local' && sent.length === 0)
       return queueMicrotask(() => settle(x))
 
+    prepared.size > limit && (!x.batch || x.batch.parts[0] === x.query) && evict()
+
     const mark = out.length
     let result
     try {
@@ -239,14 +241,17 @@ export function Connection(ready, options, events) {
     prepared.set(entry.name, entry)
     entry.owner.entry = entry
     entry.owner.fresh = null
-    if (prepared.size <= limit)
-      return
+  }
 
+  // The server skips messages between an error and the next Sync, so this only runs right after a Sync
+  function evict() {
     for (const [name, x] of prepared) {
+      if (prepared.size <= limit)
+        return
+
       if (x.state !== 'parsing') {
         prepared.delete(name)
         p.close(out, 'S', name)
-        return
       }
     }
   }

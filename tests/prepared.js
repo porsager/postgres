@@ -609,6 +609,38 @@ t('Statements past the connection and pool limits are closed and prepared again 
   return ['true 1', (n <= 1001) + ' ' + x, await sql.end()]
 })
 
+t('A statement evicted by one that fails to parse is closed on the server (#1430)', { timeout: 30 }, async() => {
+  const { sql, run, reuse } = await full()
+      , code = await sql`select ${ 1 }::int as x from missing`.catch(e => e.code)
+  await run(1000)
+  return ['42P01 0,1,2', code + ' ' + await reuse(3), await sql.end()]
+})
+
+t('Statements evicted by a batch that fails are closed on the server (#1430)', { timeout: 30 }, async() => {
+  const { sql, run, reuse } = await full()
+      , code = await sql.batch([sql`select ${ 1 }::int / 0 as x`, sql`select ${ 2 }::int as y`]).catch(e => e.code)
+  await run(1000)
+  return ['22012 0,1,2,3', code + ' ' + await reuse(4), await sql.end()]
+})
+
+async function full() {
+  const sql = postgres({ ...options, max: 1, prepare: true })
+      , query = (sql, i) => sql.unsafe('select $1::int + ' + i + ' as x', [0], { prepare: true })
+      , run = i => query(sql, i)
+  for (let i = 0; i < 1000; i += 100)
+    await Promise.all(Array.from({ length: 100 }, (_, j) => run(i + j)))
+
+  return { sql, run, reuse }
+
+  // In a transaction, where a name the server still has can't be retried under a new one
+  async function reuse(n) {
+    const xs = []
+    for (let i = 0; i < n; i++)
+      xs.push(await sql.begin(sql => query(sql, i)).then(([{ x }]) => x, e => e.code))
+    return xs.join()
+  }
+}
+
 async function counted(fn) {
   let writes = 0
   const server = net.createServer(client => {
