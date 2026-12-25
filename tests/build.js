@@ -1,3 +1,6 @@
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
 import { t } from './test.js'
 import { postgres, sql, options, delay, rel } from './setup.js'
 
@@ -23,6 +26,16 @@ t('sql file cached', async() => {
   await delay(20)
 
   return [1, (await sql.file(rel('select.sql')))[0].x]
+})
+
+t('sql file starting with a byte order mark', async() => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bom-')), 'x.sql')
+  fs.writeFileSync(file, '\ufeffselect 1 as x')
+  try {
+    return [1, (await sql.file(file))[0].x]
+  } finally {
+    fs.rmSync(path.dirname(file), { recursive: true, force: true })
+  }
 })
 
 t('Parameters in file', async() => {
