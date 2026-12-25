@@ -288,7 +288,10 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
     else if (typeof ssl === 'object')
       Object.assign(options, ssl)
 
-    socket.removeAllListeners()
+    socket.removeListener('connect', secure)
+    socket.removeListener('error', error)
+    socket.removeListener('close', closed)
+    socket.removeListener('drain', drain)
     socket = tls.connect(options)
     socket.on('secureConnect', connected)
     socket.on('error', error)
