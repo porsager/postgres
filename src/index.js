@@ -165,7 +165,7 @@ function Postgres(a, b) {
       const fileHandler = query => fs.readFile(path, 'utf8', (err, string) => {
         if (err)
           return query.reject(err)
-        query.strings = [string]
+        query.strings = [string.replace(/^\ufeff/, '')]
         handler(query)
       })
       Object.assign(fileHandler, handler)
