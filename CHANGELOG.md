@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- **A traced query settles when it is empty or fails to build** (#1433). With a subscriber on the `postgres:query` tracing channel, an empty query, and with `debug: true` a query in a transaction that failed to build, threw an uncaught error instead of settling.
 - **A prepared statement evicted at the 1000 statement limit is closed even when the next statement fails to parse** (#1432). The server kept it, so using it again in a transaction failed with `42P05 prepared statement already exists`. The `Close` is now written after the next `Sync`, so an error can't skip it.
 - **`sql.file()` runs a file that starts with a byte order mark** (#1431), as `psql` does. The mark was sent as part of the query.
 - **A RowDescription with an unterminated column name rejects with `PROTOCOL_ERROR`** (#1416). The decoder read on past the message, and could block the event loop for good.
