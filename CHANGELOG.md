@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The insert helper recognizes quoted schema-qualified tables with an alias and `INSERT INTO ONLY` targets.** Valid targets such as `insert into "s"."t" as x`, `insert into "c"."s"."t" as x`, and `insert into only t` fell back to identifiers and threw `TypeError: x.replace is not a function`.
+
 ## v4.4.0 - 26 December 2026
 
 ### New
