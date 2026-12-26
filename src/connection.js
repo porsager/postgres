@@ -888,9 +888,9 @@ export function Connection(ready, options, events) {
     const trace = x.trace
     traced++
     if (x.query && x.query.trace === trace) {
-      trace.query = x.text || x.statement.text
+      trace.query = x.text || (x.statement ? x.statement.text : '')
       trace.statement = x.statement ? x.statement.name : ''
-      trace.parameters = options.debug ? x.query.parameters : undefined
+      trace.parameters = options.debug && x.query.built ? x.query.built.values : undefined
     }
     trace.connection = connection.id
     trace.host = connection.host
