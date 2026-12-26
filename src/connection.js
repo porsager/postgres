@@ -243,7 +243,6 @@ export function Connection(ready, options, events) {
     entry.owner.fresh = null
   }
 
-  // The server skips messages between an error and the next Sync, so this only runs right after a Sync
   function evict() {
     for (const [name, x] of prepared) {
       if (prepared.size <= limit)
