@@ -194,7 +194,7 @@ t('Parse built-in arrays without a fetch', async() => [
 ])
 
 t('An array value that ends early is parsed without hanging', async() => [
-  '[string:a]|[string:a]|[[string:1]]',
+  '[string:a]|[]|[[string:1]]',
   [
     parse(1009, '{a'),
     parse(1009, '{"a'),

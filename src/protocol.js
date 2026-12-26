@@ -464,9 +464,9 @@ function malformed(type) {
 }
 
 export function parameterDescription(x, start) {
-  const oids = new Array(u16(x, start + 5))
+  const oids = new Array(x.readUInt16BE(start + 5))
   for (let j = 0; j < oids.length; j++)
-    oids[j] = u32(x, start + 7 + j * 4)
+    oids[j] = x.readUInt32BE(start + 7 + j * 4)
 
   return oids
 }
