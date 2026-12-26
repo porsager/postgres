@@ -709,7 +709,8 @@ export function Pool(options, types) {
       , released = false
       , lost
 
-    const closed = new Promise((_, reject) => lost = reject)
+    const queries = new Set()
+        , closed = new Promise((_, reject) => lost = reject)
     closed.catch(() => {})
 
     const x = {
@@ -725,16 +726,22 @@ export function Pool(options, types) {
         if (released)
           return q.reject(queryError(ended(x), q, options.debug))
 
+        queries.add(q)
         chain = chain.then(() => new Promise(resolve => {
+          const done = () => (queries.delete(q), resolve())
           q.onwrite = resolve
-          q.watch(resolve, resolve)
+          q.watch(done, done)
           query(q, x)
         }))
+      },
+      cancel() {
+        return Promise.all([...queries].filter(y => !y.settled).map(cancel)).then(noop)
       },
       release() {
         if (released)
           return
         x.released = released = true
+        queries.clear()
         c.lease === x && (c.lease = null)
         listened(channels.pool) && event('release', c, { kind: job.kind })
         if (c.closed)

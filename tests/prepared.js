@@ -75,6 +75,35 @@ t('Recreate prepared statements on RevalidateCachedQuery error', async() => {
   ]
 })
 
+t('Reprepares a statement when a result column changes width but keeps its type OID', async() => {
+  const sql = postgres(options)
+  const read = db => db`select value from pg_temp.widening where value = ${ 'initial' }`
+  try {
+    await sql`create temp table widening as select 'initial'::varchar(8) as value`
+    await read(sql)
+    await sql`alter table pg_temp.widening alter column value type varchar(32)`
+    const [first] = await read(sql)
+    // A transaction cannot retry a stale statement, so this also checks the cache.
+    const [next] = await sql.begin(read)
+    return ['initial,initial', [first.value, next.value].join()]
+  } finally {
+    await sql.end()
+  }
+})
+
+t('Reprepares a statement when a result column changes collation', async() => {
+  const sql = postgres(options)
+  const read = () => sql`select value from pg_temp.collated where value = ${ 'initial' }`
+  try {
+    await sql`create temp table collated as select 'initial'::text as value`
+    await read()
+    await sql`alter table pg_temp.collated alter column value type text collate "C"`
+    return ['initial', (await read())[0].value]
+  } finally {
+    await sql.end()
+  }
+})
+
 t('Does not re-serialize json parameters when retrying on RevalidateCachedQuery error', async() => {
   const update = () => sql`update test set config = ${ sql.json({ warmup: 2100000000, ticksLimit: 5000 }) } returning *`
   await sql`create table test (id int, config jsonb)`
@@ -579,6 +608,38 @@ t('Statements past the connection and pool limits are closed and prepared again 
       , [{ x }] = await run(0)
   return ['true 1', (n <= 1001) + ' ' + x, await sql.end()]
 })
+
+t('A statement evicted by one that fails to parse is closed on the server (#1430)', { timeout: 30 }, async() => {
+  const { sql, run, reuse } = await full()
+      , code = await sql`select ${ 1 }::int as x from missing`.catch(e => e.code)
+  await run(1000)
+  return ['42P01 0,1,2', code + ' ' + await reuse(3), await sql.end()]
+})
+
+t('Statements evicted by a batch that fails are closed on the server (#1430)', { timeout: 30 }, async() => {
+  const { sql, run, reuse } = await full()
+      , code = await sql.batch([sql`select ${ 1 }::int / 0 as x`, sql`select ${ 2 }::int as y`]).catch(e => e.code)
+  await run(1000)
+  return ['22012 0,1,2,3', code + ' ' + await reuse(4), await sql.end()]
+})
+
+async function full() {
+  const sql = postgres({ ...options, max: 1, prepare: true })
+      , query = (sql, i) => sql.unsafe('select $1::int + ' + i + ' as x', [0], { prepare: true })
+      , run = i => query(sql, i)
+  for (let i = 0; i < 1000; i += 100)
+    await Promise.all(Array.from({ length: 100 }, (_, j) => run(i + j)))
+
+  return { sql, run, reuse }
+
+  // In a transaction, where a name the server still has can't be retried under a new one
+  async function reuse(n) {
+    const xs = []
+    for (let i = 0; i < n; i++)
+      xs.push(await sql.begin(sql => query(sql, i)).then(([{ x }]) => x, e => e.code))
+    return xs.join()
+  }
+}
 
 async function counted(fn) {
   let writes = 0

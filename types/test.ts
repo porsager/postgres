@@ -1,4 +1,5 @@
 import dc from 'node:diagnostics_channel'
+import net from 'node:net'
 import postgres, { type Sql, type TransactionSql, type Row, type PendingQuery, type ReplicationEvent, type QueryTrace, type PoolEvent } from './index.js'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
@@ -245,3 +246,5 @@ async function batched() {
   await sql.batch([sql`select 1`]).catch((e: postgres.PostgresError) => e.index satisfies number | undefined)
 }
 batched
+
+postgres({ socket: () => net.connect(5432, 'localhost') })

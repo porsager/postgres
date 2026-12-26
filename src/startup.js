@@ -193,7 +193,7 @@ function attempt(options, host, port, signal) {
             parameters,
             status,
             attributes: {
-              readOnly: (known ? parameters.default_transaction_read_only : rows[0]) === 'on',
+              readOnly: known ? parameters.default_transaction_read_only === 'on' || parameters.in_hot_standby === 'on' : rows[0] === 'on',
               standby: known ? parameters.in_hot_standby === 'on' : rows[1] === 't'
             },
             host,
@@ -303,6 +303,9 @@ function Auth({ user, pass, binding = 'prefer', require = null, socket }) {
     if ((type === 3 || type === 5) && binding === 'require')
       throw unbound('the server asked for ' + (type === 3 ? 'a cleartext' : 'an MD5') + ' password')
 
+    if ((type === 10 && nonce) || (type === 11 && (!nonce || signature)))
+      throw Errors.generic('PROTOCOL_ERROR', 'The server sent SASL authentication messages out of order')
+
     return type === 0 ? ok()
       : type === 3 ? p.Password(await password())
       : type === 5 ? p.Password('md5' + md5(Buffer.concat([Buffer.from(md5(await password() + user)), x.subarray(9, 13)])))
@@ -331,19 +334,24 @@ function Auth({ user, pass, binding = 'prefer', require = null, socket }) {
     return p.SASL(plus ? 'SCRAM-SHA-256-PLUS' : 'SCRAM-SHA-256', header + 'n=*,r=' + nonce)
   }
 
-  function proceed(x, pass) {
+  async function proceed(x, pass) {
     const res = x.toString('utf8', 9).split(',').reduce((acc, x) => (acc[x[0]] = x.slice(2), acc), {})
         , key = sha256(pass + '\0' + res.s + '\0' + res.i).toString('base64')
 
     if (!res.r.startsWith(nonce))
       throw Errors.generic('SASL_NONCE_MISMATCH', 'The server nonce does not start with the client nonce')
 
+    if (!/^[1-9][0-9]{0,9}$/.test(res.i) || res.i > 2147483647)
+      throw Errors.generic('PROTOCOL_ERROR', 'The server sent an invalid SCRAM iteration count')
+
     if (!salted.has(key)) {
       salted.size >= 64 && salted.delete(salted.keys().next().value)
-      salted.set(key, crypto.pbkdf2Sync(pass, Buffer.from(res.s, 'base64'), +res.i, 32, 'sha256'))
+      salted.set(key, new Promise((resolve, reject) =>
+        crypto.pbkdf2(pass, Buffer.from(res.s, 'base64'), +res.i, 32, 'sha256', (error, x) => error ? reject(error) : resolve(x))
+      ))
     }
 
-    const saltedPassword = salted.get(key)
+    const saltedPassword = await salted.get(key)
         , clientKey = hmac(saltedPassword, 'Client Key')
         , channel = (bound ? Buffer.concat([Buffer.from(header), bound]) : Buffer.from(header)).toString('base64')
         , auth = 'n=*,r=' + nonce + ',r=' + res.r + ',s=' + res.s + ',i=' + res.i + ',c=' + channel + ',r=' + res.r

@@ -205,7 +205,8 @@ declare namespace postgres {
   /** A socket of your own: anything with the events and methods of a net.Socket that are used */
   interface SocketLike {
     write(data: Uint8Array): boolean
-    end(data?: Uint8Array): unknown
+    end(): unknown
+    end(data: Uint8Array): unknown
     destroy(error?: Error): unknown
     pause(): unknown
     resume(): unknown
@@ -329,7 +330,7 @@ declare namespace postgres {
     /** Run-time parameters sent at startup */
     connection?: Partial<ConnectionParameters> | undefined
     /** For several hosts: which kind of server to settle on @default process.env.PGTARGETSESSIONATTRS */
-    target_session_attrs?: 'read-write' | 'read-only' | 'primary' | 'standby' | 'prefer-standby' | null | undefined
+    target_session_attrs?: 'any' | 'read-write' | 'read-only' | 'primary' | 'standby' | 'prefer-standby' | null | undefined
 
     /** Publications for `sql.subscribe` @default 'alltables' */
     publications?: string | undefined
@@ -956,10 +957,12 @@ declare namespace postgres {
     prepare(name: string): string
     /** Rolls back the transaction, or the savepoint it is called in, at once; later queries are not sent and reject with TRANSACTION_ROLLED_BACK */
     rollback(): Promise<void>
+    /** Cancels every query on the transaction that hasn't finished, as if `.cancel()` were called on each */
+    cancel(): Promise<void>
   }
 
   interface Leasing<T> extends Promise<T> {
-    /** Takes it out of the queue if it is still waiting for a connection, and rejects it with `57014`; once it has its connection, does nothing */
+    /** Takes it out of the queue if it is still waiting for a connection, and rejects it with `57014`; once it has its connection, does nothing (see `cancel()` on the transaction or reserved connection) */
     cancel(): Promise<void>
     /** Cancels it when the signal aborts while it is still waiting for a connection */
     signal(signal: AbortSignal | null | undefined): this
@@ -967,6 +970,8 @@ declare namespace postgres {
 
   interface ReservedSql<TTypes extends Record<string, unknown> = {}> extends ISql<TTypes> {
     release(): void
+    /** Cancels every query on the reserved connection that hasn't finished, as if `.cancel()` were called on each */
+    cancel(): Promise<void>
     /** `using reserved = await sql.reserve()` releases it when it goes out of scope */
     [Symbol.dispose](): void
     [Symbol.asyncDispose](): Promise<void>

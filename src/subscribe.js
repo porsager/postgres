@@ -17,6 +17,8 @@ export default function Subscribe(postgres, options) {
     , current = null
     , ended = false
     , retries = 0
+    , timer = null
+    , wake = null
 
   const sql = subscribe.sql = postgres({
     ...options,
@@ -44,6 +46,7 @@ export default function Subscribe(postgres, options) {
 
   sql.end = async() => {
     ended = true
+    timer && (timers.clearTimeout(timer), timer = null, wake())
     current && await current.finish()
     return end()
   }
@@ -81,8 +84,17 @@ export default function Subscribe(postgres, options) {
   }
 
   function restart() {
+    if (timer)
+      return
+
     const delay = Math.min(100 * 2 ** retries++, 10000)
-    connection = new Promise(r => timers.setTimeout(r, retries === 1 ? 0 : delay)).then(() => ended || init()).then(
+    connection = new Promise(r => {
+      wake = r
+      timer = timers.setTimeout(() => {
+        timer = null
+        r()
+      }, retries === 1 ? 0 : delay)
+    }).then(() => ended || init()).then(
       x => {
         retries = 0
         ended || subscribers.forEach(event => event.forEach(({ onsubscribe }) => onsubscribe()))
@@ -397,7 +409,7 @@ function tuples(x, columns, xi, transform) {
 }
 
 function parseEvent(x) {
-  const [, command, path, key] = x.match(/^(\*|insert|update|delete|truncate)?:?([^.]+?\.?[^=]+)?=?(.+)?/i)
+  const [, command, path, key] = x.match(/^(\*|(?:insert|update|delete|truncate)(?=:|$))?:?([^=]+)?=?(.+)?/i)
 
   return (command ? command.toLowerCase() : '*')
        + (path ? ':' + (path.indexOf('.') === -1 ? 'public.' + path : path) : '')

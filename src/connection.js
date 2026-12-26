@@ -173,6 +173,8 @@ export function Connection(ready, options, events) {
     if (x.kind === 'local' && sent.length === 0)
       return queueMicrotask(() => settle(x))
 
+    prepared.size > limit && (!x.batch || x.batch.parts[0] === x.query) && evict()
+
     const mark = out.length
     let result
     try {
@@ -239,14 +241,16 @@ export function Connection(ready, options, events) {
     prepared.set(entry.name, entry)
     entry.owner.entry = entry
     entry.owner.fresh = null
-    if (prepared.size <= limit)
-      return
+  }
 
+  function evict() {
     for (const [name, x] of prepared) {
+      if (prepared.size <= limit)
+        return
+
       if (x.state !== 'parsing') {
         prepared.delete(name)
         p.close(out, 'S', name)
-        return
       }
     }
   }
@@ -594,7 +598,8 @@ export function Connection(ready, options, events) {
     try {
       if (x.verify) {
         const previous = x.previous
-        if (previous && same(previous, params, columns)) {
+            , invalidated = x.original && x.original.code === '0A000' && x.original.routine === 'RevalidateCachedQuery'
+        if (previous && !invalidated && same(previous, params, columns)) {
           if (x.original) {
             x.own = x.original
             return sync(x)
@@ -677,6 +682,7 @@ export function Connection(ready, options, events) {
       x === fence && (fence = null)
       uncost(x)
       settleError(x, Errors.generic('57014', 'canceling statement due to user request'))
+      x.origin && unfence(x.origin)
       release()
       return Promise.resolve()
     }
@@ -881,9 +887,9 @@ export function Connection(ready, options, events) {
     const trace = x.trace
     traced++
     if (x.query && x.query.trace === trace) {
-      trace.query = x.text || x.statement.text
+      trace.query = x.text || (x.statement ? x.statement.text : '')
       trace.statement = x.statement ? x.statement.name : ''
-      trace.parameters = options.debug ? x.query.parameters : undefined
+      trace.parameters = options.debug && x.query.built ? x.query.built.values : undefined
     }
     trace.connection = connection.id
     trace.host = connection.host
@@ -904,14 +910,23 @@ export function Connection(ready, options, events) {
   }
 
   function frame(type, x, start, end) {
+    let peeked
     if (!events.typed && stash === null && (type === 84 || type === 116)
-      && events.unknown(type === 84 ? p.rowDescription(x, start, end, oidOf) : p.parameterDescription(x, start))) {
+      && (peeked = peek(type, x, start, end)) && events.unknown(peeked)) {
       stash = { type, x: Buffer.from(x.subarray(start, end)) }
       frames.pause()
       return events.need(connection)
     }
 
     dispatch(type, x, start, end)
+  }
+
+  function peek(type, x, start, end) {
+    try {
+      return type === 84 ? p.rowDescription(x, start, end, oidOf) : p.parameterDescription(x, start)
+    } catch (_) {
+      return null
+    }
   }
 
   function go() {
@@ -941,7 +956,7 @@ export function Connection(ready, options, events) {
         type === 49 ? ParseComplete() :
         type === 51 ? null :
         type === 116 ? ParameterDescription(x, start) :
-        type === 84 ? RowDescription(x, start) :
+        type === 84 ? RowDescription(x, start, end) :
         type === 110 ? NoData() :
         type === 69 ? ErrorResponse(x, start, end) :
         type === 115 ? PortalSuspended() :
@@ -1006,8 +1021,8 @@ export function Connection(ready, options, events) {
     statement.seen.params = params.map((x, i) => oids[i] ? seen && seen[i] || 0 : x)
   }
 
-  function RowDescription(x, start) {
-    received(sent[0], p.rowDescription(x, start, 0, column))
+  function RowDescription(x, start, end) {
+    received(sent[0], p.rowDescription(x, start, end, column))
   }
 
   function NoData() {

@@ -231,6 +231,15 @@ t('Decode ErrorResponse with the severity only in the S field', async() => {
   return ['FATAL|FATAL|08P01', [e.severity, e.severity_local, e.code].join('|')]
 })
 
+t('An ErrorResponse whose last field is unterminated is decoded without hanging', async() => {
+  const x = msg('E', str('SERROR'), str('C42000'), Buffer.from('Mbroken'))
+      , next = Buffer.concat([x, msg('Z', Buffer.from('I'))])
+  return [
+    'ERROR|42000|broken ERROR|42000|broken',
+    [decode(p.error, x), p.error(next, 0, x.length)].map(e => [e.severity, e.code, e.message].join('|')).join(' ')
+  ]
+})
+
 t('Decode RowDescription', async() => {
   const columns = decode(p.rowDescription, msg('T', i16(2),
     str('id'), i32(16384), i16(1), i32(23), i16(4), i32(-1), i16(0),
@@ -240,6 +249,28 @@ t('Decode RowDescription', async() => {
     'id:16384:1:23,name:16384:2:25',
     columns.map(x => [x.name, x.table, x.number, x.type].join(':')).join()
   ]
+})
+
+t('A RowDescription with an unterminated column name throws PROTOCOL_ERROR instead of hanging', async() => {
+  const x = msg('T', i16(1), Buffer.from('name'))
+  let error
+  try {
+    p.rowDescription(x, 0, x.length)
+  } catch (e) {
+    error = e
+  }
+  return ['PROTOCOL_ERROR', error && error.code]
+})
+
+t('A RowDescription does not read column names past the end of the message', async() => {
+  const x = Buffer.concat([msg('T', i16(1), Buffer.from('name')), msg('Z', Buffer.from('I'))])
+  let error
+  try {
+    p.rowDescription(x, 0, x.length - 6)
+  } catch (e) {
+    error = e
+  }
+  return ['PROTOCOL_ERROR', error && error.code]
 })
 
 t('Decode ParameterDescription', async() => [

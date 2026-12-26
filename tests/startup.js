@@ -213,6 +213,82 @@ t('Startup rejects a SCRAM server nonce that does not extend the client nonce', 
   ['SASL_NONCE_MISMATCH', await refused(Buffer.concat([int32(10), Buffer.from('SCRAM-SHA-256\0\0')]))]
 )
 
+const scram = (iterations, salt, onresponse) => fake((socket, type, body) => {
+  type === 'startup' && socket.write(message('R', Buffer.concat([int32(10), Buffer.from('SCRAM-SHA-256\0\0')])))
+  if (type !== 'p')
+    return
+
+  if (!body.includes('n=*,r='))
+    return onresponse ? onresponse(socket, true) : socket.destroy()
+
+  onresponse && onresponse(socket)
+  socket.write(message('R', Buffer.concat([
+    int32(11),
+    Buffer.from('r=' + body.toString().split('r=')[1] + 'x,s=' + salt + ',i=' + iterations)
+  ])))
+})
+
+t('Startup rejects a SCRAM iteration count Postgres would not send', async() => {
+  const codes = []
+  for (const i of ['0', '-1', '', 'x', '4096x', ' 4096', '1e4', '0x10', '2147483648', '99999999999']) {
+    const x = await scram(i, 'c2FsdA==')
+    codes.push(await session({ port: [x.address().port], user: 'u', pass: 'p' }).catch(e => e.code))
+    x.close()
+  }
+  return [Array(10).fill('PROTOCOL_ERROR').join(), codes.join()]
+})
+
+t('Startup derives the SCRAM key without blocking the event loop', async() => {
+  let sent
+    , took
+    , gap = 0
+    , last = performance.now()
+  const timer = setInterval(() => (gap = Math.max(gap, performance.now() - last), last = performance.now()), 5)
+  const x = await scram(5000000, Buffer.from(String(Math.random())).toString('base64'), (socket, done) =>
+    done ? (took = performance.now() - sent, socket.destroy()) : (sent = performance.now(), gap = 0, last = sent)
+  )
+  await session({ port: [x.address().port], user: 'u', pass: 'p' }).catch(() => {})
+  clearInterval(timer)
+  x.close()
+  return ['true true', (took > 200) + ' ' + (gap < took / 4)]
+})
+
+t('Startup refuses SASL messages out of order without sending a proof', async() => {
+  const sasl = Buffer.concat([int32(10), Buffer.from('SCRAM-SHA-256\0\0')])
+      , first = 'r=undefinedx,s=c2FsdA==,i=4096'
+      , results = []
+
+  for (const [options, script] of [
+    [{ channel_binding: 'require' }, { startup: [11, first] }],
+    [{ require_auth: 'scram-sha-256' }, { startup: [11, first] }],
+    [{}, { startup: [11, first] }],
+    [{}, { startup: [10], initial: [10] }],
+    [{}, { startup: [10], initial: [11], response: [11] }]
+  ]) {
+    let proof = false
+    const x = await fake((socket, type, body) => {
+      const step = type === 'startup' ? 'startup'
+        : body.includes('n=*,r=') ? 'initial'
+        : 'response'
+      step === 'response' && (proof = String(body).includes(',p='))
+      const [code, text] = script[step] || []
+      if (!code)
+        return socket.destroy()
+
+      const nonce = step === 'initial' && String(body).split('r=')[1]
+      socket.write(message('R', code === 10 ? sasl : Buffer.concat([
+        int32(code),
+        Buffer.from(text || 'r=' + nonce + 'x,s=c2FsdA==,i=4096')
+      ])))
+    })
+    const code = await session({ port: [x.address().port], user: 'u', pass: 'p', ...options }).catch(e => e.code)
+    results.push(code + (script.response || !proof ? '' : ' with proof'))
+    x.close()
+  }
+
+  return [Array(5).fill('PROTOCOL_ERROR').join(), results.join()]
+})
+
 t('Startup with ssl: require rejects a server without SSL', async() =>
   ['SSL_NOT_SUPPORTED', await refused(int32(0), { ssl: 'require' })]
 )
@@ -226,6 +302,45 @@ t('Startup asks the server for its state when it does not report it, for target_
   const { attributes } = await session({ port: [x.address().port], target_session_attrs: 'standby' })
   x.close()
   return ['true true', attributes.readOnly + ' ' + attributes.standby]
+})
+
+t('Startup accepts the servers libpq accepts for each target_session_attrs, reported or asked', async() => {
+  const row = x => message('D', Buffer.concat([Buffer.from([0, 1]), int32(x.length), Buffer.from(x)]))
+      , parameter = (name, on) => message('S', Buffer.from(name + '\0' + (on ? 'on' : 'off') + '\0'))
+      , servers = [['primary', false, false], ['read-only primary', true, false], ['standby', false, true], ['read-only standby', true, true]]
+      , libpq = [
+        [null, 'primary,read-only primary,standby,read-only standby'],
+        ['read-write', 'primary'],
+        ['read-only', 'read-only primary,standby,read-only standby'],
+        ['primary', 'primary,read-only primary'],
+        ['standby', 'standby,read-only standby'],
+        ['prefer-standby', 'primary,read-only primary,standby,read-only standby']
+      ]
+      , accepted = []
+
+  for (const reported of [true, false]) {
+    for (const [want] of libpq) {
+      const names = []
+      for (const [name, readOnly, standby] of servers) {
+        const x = await fake((socket, type) => {
+          type === 'startup' && socket.write(Buffer.concat([
+            message('R', int32(0)),
+            ...(reported ? [parameter('default_transaction_read_only', readOnly), parameter('in_hot_standby', standby)] : []),
+            ready
+          ]))
+          type === 'Q' && socket.write(Buffer.concat([row(readOnly || standby ? 'on' : 'off'), row(standby ? 't' : 'f'), message('Z', Buffer.from('I'))]))
+        })
+        await session({ port: [x.address().port], target_session_attrs: want }).then(() => names.push(name), () => {})
+        x.close()
+      }
+      accepted.push((reported ? 'reported ' : 'asked ') + want + ': ' + names.join())
+    }
+  }
+
+  return [
+    ['reported ', 'asked '].flatMap(x => libpq.map(([want, names]) => x + want + ': ' + names)).join('\n'),
+    accepted.join('\n')
+  ]
 })
 
 t('Startup reads the password file as libpq does, and ignores what it can not use', async() => {

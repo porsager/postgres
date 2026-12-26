@@ -5,6 +5,28 @@
 ### Fixed
 
 - **Queries made during connection backoff wait for the next attempt instead of failing with a stale error** (#1409). After two or more failed connection attempts, `place()` and `lease()` immediately rejected new queries with the previous attempt's error until `nextAttempt` passed, even if the server was accepting connections again. Queries now queue for the scheduled retry attempt, keeping backoff intact and respecting `queue_timeout`.
+
+## v4.4.0 - 26 December 2026
+
+### New
+
+- **`cancel()` on a transaction's `sql` or a reserved connection cancels every query on it that hasn't finished** (#1408). It works as if `.cancel()` were called on each, and queries sent after the call are not affected.
+- **`target_session_attrs` takes `any`, as libpq does** (#1419). It connects to any server, and given as an option or in a url it overrides `PGTARGETSESSIONATTRS`. Before, it threw as unsupported.
+
+### Fixed
+
+- **A traced query settles when it is empty or fails to build** (#1433). With a subscriber on the `postgres:query` tracing channel, an empty query, and with `debug: true` a query in a transaction that failed to build, threw an uncaught error instead of settling.
+- **A prepared statement evicted at the 1000 statement limit is closed even when the next statement fails to parse** (#1432). The server kept it, so using it again in a transaction failed with `42P05 prepared statement already exists`. The `Close` is now written after the next `Sync`, so an error can't skip it.
+- **`sql.file()` runs a file that starts with a byte order mark** (#1431), as `psql` does. The mark was sent as part of the query.
+- **A RowDescription with an unterminated column name rejects with `PROTOCOL_ERROR`** (#1416). The decoder read on past the message, and could block the event loop for good.
+- **A cursor canceled again before its first cancel lands no longer stalls its transaction** (#1418). Every later query in the transaction waited forever.
+- **`target_session_attrs` `read-write` skips a hot standby, and `read-only` accepts one** (#1413). From Postgres 14, a server now counts as read-only when `default_transaction_read_only` or `in_hot_standby` is on, as in libpq.
+- **A `port` option or query parameter sets the port of a Unix socket path** (#1421). The path kept the port from the url, so the option was ignored.
+- **Temporal values in `sql([...])` are single parameters** (#1420). An `in` list or values list of Temporal values was built as rows.
+- **`sql.end()` on a subscription waiting to reconnect clears the wait** (#1412). The timer kept the process alive for up to 10 seconds, and a `subscribe()` made during the wait now settles.
+- **The types accept a `net.Socket` as `socket`** (#1411).
+- **A subscribe pattern matches a one-letter table name, and one that starts with a command** (#1425). `insert:t` and `deleted_users` subscribed to nothing. A command now needs a `:` or the end of the pattern after it, so `insertusers` is the table `insertusers`.
+- **Prepared statements recover from result type changes that preserve type OIDs** (#1415). Widening a `varchar` or changing a column's collation could cause every subsequent execution on the same connection to fail with `cached plan must not change result type`.
 - **A cursor returned while a batch is in flight frees its connection** (#1403). `return()` during a pending `next()` left the connection waiting for good. The cursor now closes after that batch.
 - **A cursor canceled before it is sent no longer stalls its reserved connection or transaction** (#1404). Inside `sql.reserve()` or `sql.begin()`, every later query on it waited forever.
 - **A cursor canceled while it fetches stops** (#1405). If the fetch finished before the cancel reached the server, the cursor fetched on, and inside `sql.begin` the cancel was lost. It now rejects with `57014`.
@@ -15,6 +37,14 @@
 - **The traces of `sql.batch()` and `.describe()` have the connection they ran on** (#1394). Their `connection`, `host`, `port` and timings were missing from `postgres:query` traces.
 - **Ending the pool closes a connection opened only to look up types** (#1397). With no idle connection, a lazy type lookup opened its own connection outside the pool, so `sql.end({ timeout: 0 })` resolved while that connection stayed open.
 - **A pool that was refused connections opens more once the server accepts them again** (#1395). After a failed connection attempt, such as `53300` for too many connections, queries were pipelined onto the connections still open and no further attempt was made while any of them stayed open, so the pool kept that size until every connection had closed. Once the backoff has passed, a query waits for a new connection again, so the pool retries and grows back towards `max`.
+- **SCRAM authentication derives its key without blocking the event loop, and accepts only an iteration count Postgres can send.**
+- **SCRAM authentication refuses SASL messages that arrive out of order, as libpq does.**
+- **A JSON key that a transform renames to `__proto__` stays an own key, as `JSON.parse` keeps it.**
+- **An array value or error message that ends early is decoded without hanging.**
+
+### Performance
+
+- **Quoted array elements are read in slices** (#1426). Reading a `text[]` of quoted values takes about 30% less time end to end. JSON key transforms, `toCamel`, `toPascal` and the protocol writer do less work too.
 
 ## v4.3.0 - 8 December 2026
 

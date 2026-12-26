@@ -23,6 +23,26 @@ t('A percent-encoded socket directory as the host of a url (#1057)', async() => 
   parsed('postgres://u@%2Fvar%2Frun%2Fpostgresql:5433/db')
 ])
 
+t('A port option overrides the URL port for a Unix socket', async() => [
+  JSON.stringify([['/tmp'], [5434], 'u', '', 'db', '/tmp/.s.PGSQL.5434']),
+  parsed('postgres://u@%2Ftmp:5433/db', { port: 5434 })
+])
+
+t('A port query parameter overrides the URL port for a Unix socket', async() => [
+  JSON.stringify([['/tmp'], [5434], 'u', '', 'db', '/tmp/.s.PGSQL.5434']),
+  parsed('postgres://u@%2Ftmp:5433/db?port=5434')
+])
+
+t('A port array supplies the first resolved port for a Unix socket', async() => [
+  JSON.stringify([['/tmp', 'h'], [5434, 5435], 'u', '', 'db', '/tmp/.s.PGSQL.5434']),
+  parsed('postgres://u@%2Ftmp:5433,h:5432/db', { port: [5434, 5435] })
+])
+
+t('An empty port array keeps the URL port for a Unix socket', async() => [
+  JSON.stringify([['/tmp'], [], 'u', '', 'db', '/tmp/.s.PGSQL.5433']),
+  parsed('postgres://u@%2Ftmp:5433/db', { port: [] })
+])
+
 t('A host in the query of a url, as libpq reads it (#984)', async() => [
   JSON.stringify([['/run/postgresql'], [5432], 'u', '', 'db', '/run/postgresql/.s.PGSQL.5432']),
   parsed('postgres://u@localhost/db?host=/run/postgresql')
@@ -148,9 +168,33 @@ t('disable and false in the query of a url turn an option off', async() => {
 })
 
 t('An unsupported target_session_attrs throws', async() => [
-  'target_session_attrs any is not supported',
-  (() => { try { postgres({ target_session_attrs: 'any' }) } catch (e) { return e.message } })()
+  'target_session_attrs nope is not supported',
+  (() => { try { postgres({ target_session_attrs: 'nope' }) } catch (e) { return e.message } })()
 ])
+
+t('target_session_attrs any is no requirement, and overrides the url and PGTARGETSESSIONATTRS', async() => {
+  const before = process.env.PGTARGETSESSIONATTRS
+      , attrs = (env, url, options) => {
+        process.env.PGTARGETSESSIONATTRS = env
+        return postgres(url, { max: 1, ...options }).options.target_session_attrs
+      }
+  try {
+    return [
+      'null null null primary',
+      [
+        attrs('any', 'postgres://u@h/db'),
+        attrs('primary', 'postgres://u@h/db?target_session_attrs=any'),
+        attrs('primary', 'postgres://u@h/db?target_session_attrs=standby', { target_session_attrs: 'any' }),
+        attrs('any', 'postgres://u@h/db?target_session_attrs=primary')
+      ].map(String).join(' ')
+    ]
+  } finally {
+    if (before === undefined)
+      delete process.env.PGTARGETSESSIONATTRS
+    else
+      process.env.PGTARGETSESSIONATTRS = before
+  }
+})
 
 t('sql.array() is removed, and says so', async() => [
   'ARRAY_REMOVED',

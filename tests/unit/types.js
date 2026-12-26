@@ -1,5 +1,5 @@
 import { t } from '../test.js'
-import { Types, toCamel, toPascal } from '../../src/types.js'
+import { Types, camel, toCamel, toPascal } from '../../src/types.js'
 
 const types = Types({})
     , parse = (oid, x) => types.parser(oid)(x)
@@ -193,6 +193,15 @@ t('Parse built-in arrays without a fetch', async() => [
   ].map(show).join('|')
 ])
 
+t('An array value that ends early is parsed without hanging', async() => [
+  '[string:a]|[]|[[string:1]]',
+  [
+    parse(1009, '{a'),
+    parse(1009, '{"a'),
+    parse(1009, '{{1')
+  ].map(show).join('|')
+])
+
 t('Parse infinity in timestamp arrays', async() => [
   '[number:Infinity,number:-Infinity,null]',
   show(parse(1185, '{infinity,-infinity,NULL}'))
@@ -288,3 +297,22 @@ t('toCamel and toPascal keep a trailing underscore and an empty name', async() =
   'a_,aB_,,A_,AB_,',
   [toCamel('a_'), toCamel('a_b_'), toCamel(''), toPascal('a_'), toPascal('a_b_'), toPascal('')].join()
 ])
+
+t('Array escapes with trailing backslashes and adjacent escaped quotes', async() => [
+  '[string:a\\,string:a\\"b,string:\\",string:plain]',
+  show(parse(1009, '{"a\\\\","a\\\\\\"b","\\\\\\"","plain"}'))
+])
+
+t('toCamel and toPascal handle leading and double underscores', async() => [
+  '_a,a_b,plain,_a,A_b,Plain',
+  [toCamel('_a'), toCamel('a__b'), toCamel('plain'), toPascal('_a'), toPascal('a__b'), toPascal('plain')].join()
+])
+
+t('camel.value.from transforms nested jsonb objects and arrays', async() => {
+  const input = { brand_id: 1, nested_obj: { inner_key: 'v' }, item_list: [{ item_name: 'a' }] }
+      , out = camel.value.from(input, { type: 3802 })
+  return [
+    '1|v|a',
+    [out.brandId, out.nestedObj.innerKey, out.itemList[0].itemName].join('|')
+  ]
+})

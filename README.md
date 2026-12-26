@@ -264,12 +264,14 @@ await sql`insert into users ${ sql(users, 'name', 'age') }`
 // Is translated to:
 insert into users ("name", "age") values ($1, $2), ($3, $4)
 
-// Here you can also omit column names which will use object keys as columns
-await sql`insert into users ${ sql(users) }`
+// Here you can also omit column names, which uses the keys of the first object as columns
+await sql`insert into users ${ sql([{ name: 'Murray', age: 68 }, { name: 'Walter', age: 80 }]) }`
 
 // Which results in:
 insert into users ("name", "age") values ($1, $2), ($3, $4)
 ```
+
+Without column names, every object needs the keys of the first one, or the query fails with `UNDEFINED_VALUE`, and a key that only a later object has is left out. Name the columns when the objects differ.
 
 ### Dynamic columns in updates
 This is also useful for update queries
@@ -714,6 +716,19 @@ setTimeout(() => tx.cancel(), 100)
 await tx.catch(error => error.code === '57014' ? null : Promise.reject(error))
 
 const reserved = await sql.reserve().signal(AbortSignal.timeout(5000))
+```
+
+`cancel()` on a transaction's `sql` or a reserved connection cancels every query on it that hasn't finished, as if `.cancel()` were called on each. In `sql.begin` that covers the whole transaction, savepoints included, and a canceled query rolls it back as any failed query does, even if its error is caught. A cursor read with `for await` and waiting between batches is the exception: the client stops it, so if the callback catches its error the transaction goes on. Queries sent on it after the call are not affected.
+
+```js
+await sql.begin(async sql => {
+  const timer = setTimeout(() => sql.cancel(), 5000)
+  try {
+    await sql`select * from report()`
+  } finally {
+    clearTimeout(timer)
+  }
+})
 ```
 
 `query_timeout` (in seconds) limits each query, waiting for a connection and running together; inside `sql.begin` or a reserved connection the clock starts when the query is sent on it. A query that runs out of time is canceled as `.cancel()` would, and rejects with `QUERY_TIMEOUT`, with the `57014` it was canceled with as its `cause`. The `begin`, `commit` and savepoint queries of a transaction and `forEach` are limited too; cursors, streams and `sql.listen` are not.
@@ -1896,7 +1911,7 @@ Whenever a message is received from Postgres which is not supported by this libr
 ##### PROTOCOL_ERROR
 > The server sent a message with an invalid length (-1)
 
-The server, or something between it and Postgres.js, sent a message whose length is below 4 bytes or above 1 GiB. The connection is closed, and its queries reject with this error or with a connection error caused by it.
+The server, or something between it and Postgres.js, sent a message whose length is below 4 bytes or above 1 GiB, a SCRAM iteration count that is not a whole number from 1 to 2147483647, as Postgres allows, or SASL authentication messages out of order. The connection is closed, and its queries reject with this error or with a connection error caused by it.
 
 ##### NUL_CHARACTER
 > The connection parameter database contains a NUL character
