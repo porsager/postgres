@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v4.4.0 - 26 December 2026
 
 ### New
 
