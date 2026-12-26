@@ -190,6 +190,40 @@ t('listen keeps retrying while a restarting server refuses connections', { timeo
   return ['2 a', result]
 })
 
+t('losing a connection during relisten does not multiply attempts', { timeout: 10 }, async() => {
+  const sockets = new Set()
+  let dropListen = false
+    , connections = 0
+  const server = net.createServer(client => {
+    connections++
+    const upstream = net.connect(options.port || 5432, options.host || 'localhost')
+    sockets.add(client).add(upstream)
+    const drop = () => (client.destroy(), upstream.destroy())
+    client.on('error', drop).on('close', drop)
+    upstream.on('error', drop).on('close', drop)
+    client.on('data', x => dropListen && x.includes('listen "') ? drop() : upstream.write(x))
+    upstream.on('data', x => client.write(x))
+  })
+  const port = await new Promise(r => server.listen(0, 'localhost', () => r(server.address().port)))
+  const sql = postgres({ ...options, host: 'localhost', port, backoff: () => 0.1 })
+  let listens = 0
+
+  await sql.listen('relisten', () => {}, () => listens++)
+  connections = listens = 0
+  dropListen = true
+  sockets.forEach(x => x.destroy())
+  await delay(500)
+  const during = connections
+  dropListen = false
+  await until(() => listens >= 1)
+  await delay(150)
+  const result = listens
+  await sql.end()
+  sockets.forEach(x => x.destroy())
+  await new Promise(r => server.close(r))
+  return ['bounded 1', (during < 15 ? 'bounded' : during) + ' ' + result]
+})
+
 t('unlisten while the server refuses connections resolves', { timeout: 20 }, async() => {
   const sockets = new Set()
   const server = net.createServer(client => {

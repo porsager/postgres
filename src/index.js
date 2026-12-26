@@ -416,7 +416,11 @@ function Listen(options) {
           return
 
         channels.forEach(channel => failed(channel, error))
-        channels.forEach((channel, name) => relisten(channel, name))
+        channels.forEach((channel, name) => {
+          // A pending LISTEN or scheduled retry will reconnect with backoff.
+          if (!channel.pending && !channel.timer)
+            relisten(channel, name)
+        })
       },
       onnotify(channel, payload) {
         channels.has(channel) && [...channels.get(channel).listeners].forEach(l => l.fn(payload))
@@ -431,8 +435,10 @@ function Listen(options) {
   function relisten(channel, name, retries = 0) {
     const listeners = [...channel.listeners]
     channel.timer = null
+    channel.pending = true
     channel.result = start(name)
     channel.result.then(result => {
+      channel.pending = false
       open = true
       if (!channels.has(name))
         return sql`unlisten ${ sql.identifier(name) }`.catch(() => {})
@@ -440,6 +446,7 @@ function Listen(options) {
       Object.assign(channel.state, result.state)
       listeners.forEach(l => channel.listeners.has(l) && l.onlisten && l.onlisten())
     }, error => {
+      channel.pending = false
       if (closing || channels.get(name) !== channel)
         return
 
