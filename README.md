@@ -264,12 +264,14 @@ await sql`insert into users ${ sql(users, 'name', 'age') }`
 // Is translated to:
 insert into users ("name", "age") values ($1, $2), ($3, $4)
 
-// Here you can also omit column names which will use object keys as columns
-await sql`insert into users ${ sql(users) }`
+// Here you can also omit column names, which uses the keys of the first object as columns
+await sql`insert into users ${ sql([{ name: 'Murray', age: 68 }, { name: 'Walter', age: 80 }]) }`
 
 // Which results in:
 insert into users ("name", "age") values ($1, $2), ($3, $4)
 ```
+
+Without column names, every object needs the keys of the first one, or the query fails with `UNDEFINED_VALUE`, and a key that only a later object has is left out. Name the columns when the objects differ.
 
 ### Dynamic columns in updates
 This is also useful for update queries
