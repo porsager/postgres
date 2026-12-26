@@ -85,6 +85,26 @@ t('Tracing: a failing query publishes error with the error, then asyncStart and 
   ]
 })
 
+t('Tracing: an empty query resolves and has an empty text', async() => {
+  const sql = postgres({ ...options, max: 1 })
+  const { events, stop } = record('postgres:query')
+  const result = await sql.unsafe('')
+  stop()
+  return [
+    'start,end,asyncStart,asyncEnd 0 ""',
+    events.map(x => x.event).join() + ' ' + result.length + ' ' + JSON.stringify(events[3].context.query),
+    await sql.end()
+  ]
+})
+
+t('Tracing: a query that fails to build rejects its transaction with debug', async() => {
+  const sql = postgres({ ...options, debug: true, max: 1 })
+  const { stop } = record('postgres:query')
+  const error = await sql.begin(sql => sql`select ${ undefined }`).catch(x => x.code)
+  stop()
+  return ['UNDEFINED_VALUE', error, await sql.end()]
+})
+
 t('Tracing: start runs in the context of the code that made the query', async() => {
   const sql = postgres({ ...options, max: 1 })
       , store = new AsyncLocalStorage()
