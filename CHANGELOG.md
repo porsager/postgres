@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- **A prepared statement evicted at the 1000 statement limit is closed even when the next statement fails to parse** (#1432). The server kept it, so using it again in a transaction failed with `42P05 prepared statement already exists`. The `Close` is now written after the next `Sync`, so an error can't skip it.
+- **`sql.file()` runs a file that starts with a byte order mark** (#1431), as `psql` does. The mark was sent as part of the query.
 - **A RowDescription with an unterminated column name rejects with `PROTOCOL_ERROR`** (#1416). The decoder read on past the message, and could block the event loop for good.
 - **A cursor canceled again before its first cancel lands no longer stalls its transaction** (#1418). Every later query in the transaction waited forever.
 - **`target_session_attrs` `read-write` skips a hot standby, and `read-only` accepts one** (#1413). From Postgres 14, a server now counts as read-only when `default_transaction_read_only` or `in_hot_standby` is on, as in libpq.
@@ -32,6 +34,10 @@
 - **SCRAM authentication refuses SASL messages that arrive out of order, as libpq does.**
 - **A JSON key that a transform renames to `__proto__` stays an own key, as `JSON.parse` keeps it.**
 - **An array value or error message that ends early is decoded without hanging.**
+
+### Performance
+
+- **Quoted array elements are read in slices** (#1426). Reading a `text[]` of quoted values takes about 30% less time end to end. JSON key transforms, `toCamel`, `toPascal` and the protocol writer do less work too.
 
 ## v4.3.0 - 8 December 2026
 
