@@ -575,15 +575,50 @@ t('A late 26000 does not make the connection forget a statement prepared again b
   return ['ok,26000,ok,26000,ok ok,ok,ok', before.join() + ' ' + after.join(), await sql.end()]
 })
 
-t('Stale statements pipelined on the pool are all run again', async() => {
-  const sql = postgres({ ...options, max: 2 })
-  await sql`create table test (id int, v int)`
-  await sql`insert into test values (1, 10)`
-  const query = () => sql`select v from test where id = ${ 1 }`
-  await Promise.all([query(), query(), query(), query()])
-  await sql`alter table test alter column v type text`
-  const results = await Promise.all([...Array(6)].map(() => query().then(x => x[0].v, e => e.code)))
-  return ['10,10,10,10,10,10', results.join(), await sql`drop table test`, await sql.end()]
+t('Does not replay a stale write behind a query pipelined on the pool', async() => {
+  const sql = postgres({ ...options, max: 2, prepare: true })
+  const hold = await sql.reserve()
+  const insert = (db, value) => db`insert into pg_temp.widening values (${ value }) returning value, pg_backend_pid() as pid`
+  const count = () => sql`select count(*)::int as n, pg_backend_pid() as pid from pg_temp.widening`
+  try {
+    await sql`create temp table widening (value varchar(8))`
+    const [{ pid }] = await insert(sql, 'warm')
+    await sql.unsafe('truncate pg_temp.widening; alter table pg_temp.widening alter value type varchar(32)')
+
+    const [error, [observed]] = await Promise.all([
+      insert(sql, 'lost').execute().then(() => 'replayed', e => e.code + '/' + e.routine),
+      count().execute()
+    ])
+    const [{ n: before }] = await count()
+    const [recovered] = await sql.begin(tx => insert(tx, 'recovered'))
+    const [{ n: after }] = await count()
+    return [
+      '0A000/RevalidateCachedQuery,0,true,0,recovered,true,1',
+      [error, observed.n, observed.pid === pid, before, recovered.value, recovered.pid === pid, after].join()
+    ]
+  } finally {
+    hold.release()
+    await sql.end({ timeout: 0 })
+  }
+})
+
+t('The last stale read on a pipelined connection can retry', async() => {
+  const sql = postgres({ ...options, max: 2, prepare: true })
+  const hold = await sql.reserve()
+  const read = () => sql`select value from pg_temp.widening`
+  try {
+    await sql`create temp table widening as select 'warm'::varchar(8) as value`
+    await read()
+    await sql`alter table pg_temp.widening alter value type varchar(32)`
+    const [error, [last]] = await Promise.all([
+      read().execute().then(() => 'replayed', e => e.code),
+      read().execute()
+    ])
+    return ['0A000,warm', [error, last.value].join()]
+  } finally {
+    hold.release()
+    await sql.end({ timeout: 0 })
+  }
 })
 
 t('A statement name the server already has on a connection is prepared under a new name (#960)', { timeout: 5 }, async() => {

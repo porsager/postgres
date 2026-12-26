@@ -1311,7 +1311,7 @@ export function Connection(ready, options, events) {
         && x.lease === connection.lease
         && status === 'I'
         && !closing
-        && (sent.length === 0 || (!x.lease && options.max !== 1))
+        && sent.length === 0
   }
 
   function again(x, original) {
@@ -1323,9 +1323,6 @@ export function Connection(ready, options, events) {
     retry.previous = x.entry
     retry.trace = x.trace
     retry.cost = x.cost
-
-    if (sent.length)
-      return queue(retry)
 
     pending.unshift(retry)
     release()
