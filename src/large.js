@@ -1,8 +1,8 @@
 import Stream from 'stream'
 
 export default function largeObject(sql, oid, mode = 0x00020000 | 0x00040000) {
-  return new Promise(async(resolve, reject) => {
-    await sql.begin(async sql => {
+  return new Promise((resolve, reject) => {
+    const transaction = sql.begin(async sql => {
       let finish
         , fail
       !oid && ([{ oid }] = await sql`select lo_creat(-1) as oid`)
@@ -11,7 +11,7 @@ export default function largeObject(sql, oid, mode = 0x00020000 | 0x00040000) {
       const lo = {
         writable,
         readable,
-        close     : () => sql`select lo_close(${ fd })`.then(finish, error => (fail(error), Promise.reject(error))),
+        close     : () => sql`select lo_close(${ fd })`.then(() => (finish(), transaction), error => (fail(error), Promise.reject(error))),
         tell      : () => sql`select lo_tell64(${ fd })`,
         read      : (x) => sql`select loread(${ fd }, ${ x }) as data`,
         write     : (x) => sql`select lowrite(${ fd }, ${ x })`,
@@ -69,6 +69,7 @@ export default function largeObject(sql, oid, mode = 0x00020000 | 0x00040000) {
           }
         })
       }
-    }).catch(reject)
+    })
+    transaction.catch(reject)
   })
 }
