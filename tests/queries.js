@@ -1,4 +1,5 @@
 import fs from 'fs'
+import net from 'net'
 import crypto from 'crypto'
 import { t } from './test.js'
 import { postgres, sql, options, rel } from './setup.js'
@@ -135,6 +136,36 @@ t('Closing a large object after an error frees the connection', async() => {
   const [{ x }] = await sql`select 1 as x`
   await sql.end()
   return ['22023 25P02 1', [seek, close, x].join(' ')]
+})
+
+t('Closing a large object resolves once it is committed', async() => {
+  const sql = postgres({ ...options, max: 2 })
+  const [{ oid }] = await sql`select lo_creat(-1) as oid`
+      , seen = []
+  for (let i = 0; i < 10; i++) {
+    const lo = await sql.largeObject(oid)
+    await lo.write(Buffer.from('' + i))
+    await lo.close()
+    const [{ x }] = await sql`select lo_get(${ oid }) as x`
+    seen.push(x.toString())
+  }
+  await sql`select lo_unlink(${ oid })`
+  await sql.end()
+  return ['0123456789', seen.join('')]
+})
+
+t('Closing a large object rejects when the connection is lost before it is committed', async() => {
+  const sql = postgres({ ...options, max: 1, socket: ({ host, port }) => {
+    const socket = net.connect(port[0], host[0])
+        , write = socket.write
+    socket.write = (x, ...xs) => x.includes('commit') ? !socket.destroy() : write.call(socket, x, ...xs)
+    return socket
+  } })
+  const lo = await sql.largeObject()
+  await lo.write(Buffer.from('lost'))
+  const code = await lo.close().then(() => 'closed', e => e.code)
+  await sql.end()
+  return ['CONNECTION_CLOSED', code]
 })
 
 t('A large object readable errors when a read fails', async() => {
