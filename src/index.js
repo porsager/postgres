@@ -291,7 +291,7 @@ function Postgres(a, b) {
       scoped.prepare = x => {
         if (inside)
           throw Errors.generic('NESTED_TRANSACTION_MODE', 'A nested transaction can not be prepared, only the outermost one')
-        prepare = x.replace(/[^a-z0-9$\-_. ]/gi, '')
+        prepare = x.replace(/\\/g, '\\\\').replace(/'/g, '\'\'')
       }
 
       name && await control(lease, 'savepoint ' + identifier(name))
@@ -325,11 +325,12 @@ function Postgres(a, b) {
 
       if (!name) {
         ending = true
-        const done = await control(lease, prepare ? 'prepare transaction \'' + prepare.replace(/'/g, '\'\'') + '\'' : 'commit')
-        context && (context.outcome = prepare ? 'prepare' : done.command === 'COMMIT' ? 'commit' : 'rollback')
+        const done = await control(lease, prepare === null ? 'commit' : 'prepare transaction e\'' + prepare + '\'')
+            , ended = prepare === null ? done.command === 'COMMIT' : done.command !== 'ROLLBACK'
+        context && (context.outcome = !ended ? 'rollback' : prepare === null ? 'commit' : 'prepare')
 
-        if (!prepare && done.command !== 'COMMIT')
-          throw Errors.generic('TRANSACTION_ROLLED_BACK', 'The server rolled back the transaction instead of committing it')
+        if (!ended)
+          throw Errors.generic('TRANSACTION_ROLLED_BACK', 'The server rolled back the transaction instead of ' + (prepare === null ? 'committing' : 'preparing') + ' it')
       }
 
       return result
