@@ -127,6 +127,18 @@ t('Serialize booleans, json and bytea', async() => [
   [serialize(16, true), serialize(16, false), serialize(114, { a: 1 }), serialize(17, Buffer.from([0, 255]))].join('|')
 ])
 
+t('Serialize an ArrayBuffer and any view of one as the bytes they hold', async() => {
+  const { buffer } = new Uint8Array([72, 105, 0, 255])
+      , xs = [buffer, new DataView(buffer, 1, 2), new Uint16Array(buffer), new Uint8ClampedArray(buffer), new Uint8Array(buffer, 2)]
+  return [
+    '\\x486900ff,\\x6900,\\x486900ff,\\x486900ff,\\x00ff,{"\\\\x486900ff"}|'.repeat(2),
+    [true, false].map(infer => {
+      const { serializer } = Types({ infer })
+      return xs.map(serializer(17)).concat(serializer(1001)([buffer])) + '|'
+    }).join('')
+  ]
+})
+
 t('Infer types with the v3 rules, and arrays as their array type', async() => [
   '1184,17,17,16,16,20,0,0,0,0,1185,0',
   [
