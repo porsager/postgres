@@ -187,6 +187,32 @@ t('Destroying a copy read stream frees the connection', async() => {
   return [1, x]
 })
 
+t('Queries made while a copy is read run on the other connections', { timeout: 10 }, async() => {
+  const sql = postgres({ ...options, max: 2 })
+  await Promise.all([sql`select pg_sleep(0.05)`, sql`select pg_sleep(0.05)`])
+  let rows = 0
+    , sum = 0
+  for await (const row of await sql`copy (select repeat('x', 1000) from generate_series(1, 1000)) to stdout`.readable()) {
+    const xs = await Promise.all([1, 2, 3].map(x => sql`select ${ x }::int as x`))
+    rows += row.length / 1001
+    sum += xs.reduce((acc, [{ x }]) => acc + x, 0)
+  }
+  await sql.end()
+  return ['1000 true', rows + ' ' + (sum > 0 && sum % 6 === 0)]
+})
+
+t('A query waits for a copy read on the only connection', async() => {
+  const sql = postgres({ ...options, max: 1 })
+  const readable = await sql`copy (select 1) to stdout`.readable()
+  const query = sql`select 2 as x`.execute()
+  let text = ''
+  for await (const chunk of readable)
+    text += chunk
+  const [{ x }] = await query
+  await sql.end()
+  return ['1 2', text.trim() + ' ' + x]
+})
+
 t('Copy read through a slow pipeline keeps every byte and never stalls', { timeout: 30 }, () => slowCopy(sql))
 
 t('Copy read through a slow pipeline over direct TLS keeps every byte', { timeout: 30 }, async() => {

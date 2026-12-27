@@ -1038,7 +1038,11 @@ function typing(c) {
 
 function exclusive(c) {
   const x = c.blocker
-  return x !== null && !!(x.flushing || x.streaming || x.alone)
+  return copies(c) || (x !== null && !!(x.flushing || x.streaming || x.alone))
+}
+
+function copies(c) {
+  return c.sent.length > 0 && c.sent[0].streaming
 }
 
 function usable(c) {
