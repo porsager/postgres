@@ -1282,7 +1282,7 @@ export function Connection(ready, options, events) {
     if (entry.owner === x && entry.state === 'parsing')
       return (drop(entry), settleError(x, x.error))
 
-    if (x.bound)
+    if (x.bound || x.error.code === '57014' || x.error.code === '55P03')
       return settleError(x, x.error)
 
     if (x.error.code === '26000') {
