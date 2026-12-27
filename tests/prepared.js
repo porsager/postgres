@@ -362,6 +362,50 @@ t('Does not retry a cancelled stale prepared statement', async() => {
   return ['26000', (await query.catch(e => e)).code, await sql.end()]
 })
 
+t('Does not retry a prepared statement canceled while it waits for a lock', async() => {
+  const [error, waited, rows] = await locked({}, query => setTimeout(() => query.cancel(), 200))
+  return ['57014 true 1', [error.code, waited < 1000, rows].join(' ')]
+})
+
+t('Does not retry a prepared statement that hits lock_timeout', async() => {
+  const [error, waited, rows] = await locked({ lock_timeout: 500 })
+  return ['55P03 true 1', [error.code, waited < 900, rows].join(' ')]
+})
+
+t('Does not retry a prepared statement that hits statement_timeout', async() => {
+  const [error, waited, rows] = await locked({ statement_timeout: 500 })
+  return ['57014 true 1', [error.code, waited < 900, rows].join(' ')]
+})
+
+async function locked(connection, fn = () => {}) {
+  const sql = postgres({ ...options, max: 1, connection })
+      , locker = postgres({ ...options, max: 1 })
+      , insert = x => sql`insert into test values (${ x })`
+
+  await locker`create table test (x text)`
+  await insert('warm')
+
+  const lock = await locker.reserve()
+  await lock`begin`
+  await lock`lock table test in access exclusive mode`
+
+  const start = performance.now()
+      , query = insert('blocked')
+      , outcome = query.then(() => ({ code: 'ran' }), x => x)
+
+  fn(query)
+  const error = await Promise.race([outcome, delay(1500).then(() => ({ code: 'pending' }))])
+      , waited = performance.now() - start
+
+  await lock`commit`
+  lock.release()
+  await outcome
+  const [{ rows }] = await sql`select count(*)::int as rows from test`
+  await locker`drop table test`
+  await Promise.all([sql.end(), locker.end()])
+  return [error, waited, rows]
+}
+
 t('Does not retry a prepared statement whose execution raises 26000', async() => {
   const sql = postgres(options)
   await sql`create temp sequence calls`
