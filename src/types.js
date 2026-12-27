@@ -33,7 +33,13 @@ export const types = {
   json: { to: 114, from: [114, 3802], serialize: x => JSON.stringify(x), parse: json },
   boolean: { to: 16, from: [16], serialize: x => x === true ? 't' : 'f', parse: bool },
   date: { to: 1184, from: [1082, 1114, 1184], serialize: serializeDate, parse: null },
-  bytea: { to: 17, from: [17], serialize: x => '\\x' + Buffer.from(x).toString('hex'), parse: parseBytea }
+  bytea: { to: 17, from: [17], serialize: x => '\\x' + buffer(x).toString('hex'), parse: parseBytea }
+}
+
+function buffer(x) {
+  return ArrayBuffer.isView(x)
+    ? Buffer.from(x.buffer, x.byteOffset, x.byteLength)
+    : Buffer.from(x)
 }
 
 function parseBytea(x) {
@@ -194,7 +200,7 @@ const shapedTypes = {
   ...types,
   boolean: { ...types.boolean, serialize: shaped(x => typeof x === 'boolean', types.boolean.serialize) },
   date: { ...types.date, serialize: shaped(x => x instanceof Date || typeof x === 'number', types.date.serialize) },
-  bytea: { ...types.bytea, serialize: shaped(x => x instanceof Uint8Array, types.bytea.serialize) }
+  bytea: { ...types.bytea, serialize: shaped(x => ArrayBuffer.isView(x) || x instanceof ArrayBuffer, types.bytea.serialize) }
 }
 
 export function Types(options = {}) {
