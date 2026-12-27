@@ -1965,9 +1965,9 @@ The server asked for an authentication method that `require_auth` doesn't allow,
 `sslnegotiation: 'direct'` was asked for in Cloudflare Workers, which cannot do it.
 
 ##### TRANSACTION_ROLLED_BACK
-> The server rolled back the transaction instead of committing it
+> The server rolled back the transaction instead of committing (or preparing) it
 
-`sql.begin` sent COMMIT and the server answered that it rolled back instead, so nothing in the transaction was saved.
+`sql.begin` sent COMMIT, or PREPARE TRANSACTION after `sql.prepare()`, and the server answered that it rolled back instead, so nothing in the transaction was saved.
 
 > The query was not sent, the transaction was rolled back with sql.rollback()
 

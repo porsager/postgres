@@ -578,6 +578,33 @@ t('Savepoint names are quoted', async() => {
   return ['2 false', (await sql`select count(*)::int as n from test`)[0].n + ' ' + injected, await sql`drop table test`]
 })
 
+t('A prepared transaction keeps its name as given', async() => {
+  await sql`create table test (a int)`
+  const names = ['order:1/a+b', '订单', 'a\\\'b\\', '']
+      , found = []
+  for (const name of names) {
+    await sql.begin(async sql => {
+      await sql`insert into test values (1)`
+      await sql.prepare(name)
+    })
+    const rows = await sql`select gid from pg_prepared_xacts where database = current_database()`
+    for (const { gid } of rows)
+      await sql.unsafe('rollback prepared e\'' + gid.replace(/\\/g, '\\\\').replace(/'/g, '\'\'') + '\'')
+    found.push(rows.map(x => x.gid))
+  }
+  const [{ n }] = await sql`select count(*)::int as n from test`
+  return [JSON.stringify(names.map(x => [x])) + ' 0', JSON.stringify(found) + ' ' + n, await sql`drop table test`]
+})
+
+t('sql.prepare() rejects when the server rolls back instead of preparing', async() => {
+  const { code } = await sql.begin(sql => {
+    sql`select 1 / 0`.catch(() => {})
+    sql.prepare('tx1')
+  }).catch(x => x) || {}
+  const [{ n }] = await sql`select count(*)::int as n from pg_prepared_xacts where database = current_database()`
+  return ['TRANSACTION_ROLLED_BACK 0', code + ' ' + n]
+})
+
 t('A prepared transaction name cannot close its quote', async() => {
   const name = 'tx\'; create table test_injected (a int); --'
   await sql.begin(sql => (sql.prepare(name), sql`select 1`))
