@@ -48,7 +48,6 @@ export function Pool(options, types) {
     , typesLoaded = options.fetch_types === false
     , typesError = null
     , typesFailed = 0
-    , failure = null
     , typesLoading = false
     , retryTypes = null
     , typeRetries = 0
@@ -186,9 +185,6 @@ export function Pool(options, types) {
 
     if (signal.aborted)
       return reject(job, Errors.connection('CONNECTION_DESTROYED', options, options.host[0], options.port[0]))
-
-    if (failingFast())
-      return reject(job, copy(failure.error))
 
     const c = waiting.length === 0 && pick(job)
     if (c)
@@ -397,10 +393,6 @@ export function Pool(options, types) {
     return x
   }
 
-  function failingFast() {
-    return !!failure && retries > 1 && opening === 0 && now() < nextAttempt && stuck()
-  }
-
   function stuck() {
     for (const c of connections) {
       if (!c.lease)
@@ -432,7 +424,6 @@ export function Pool(options, types) {
   function recovered() {
     retries = 0
     failingSince = null
-    failure = null
   }
 
   function need(c) {
@@ -579,8 +570,7 @@ export function Pool(options, types) {
     const transient = !!error && (error.code === 'CONNECTION_CLOSED' || error.code === '53300')
         , expired = options.connect_timeout && now() - failingSince >= options.connect_timeout * 1000
 
-    failure = !transient || expired ? { error } : null
-    stuck() && opening === 0 && (failure || ending) && waiting.take().forEach((job, i) => reject(job, i ? copy(error) : error))
+    stuck() && opening === 0 && (!transient || expired || ending) && waiting.take().forEach((job, i) => reject(job, i ? copy(error) : error))
   }
 
   function reject(job, error) {
@@ -698,9 +688,6 @@ export function Pool(options, types) {
 
     if (ending)
       throw Errors.connection('CONNECTION_ENDED', options, options.host[0], options.port[0])
-
-    if (failingFast())
-      throw copy(failure.error)
 
     const missing = retype()
     if (missing)
