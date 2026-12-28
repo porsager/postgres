@@ -264,9 +264,13 @@ export function Connection(ready, options, events) {
         , x = Exchange('query', query, connection.lease, extended)
 
     x.statement = statement
-    x.ends = statement.ends === undefined ? (statement.ends = ending.test(statement.text)) : statement.ends
+    x.ends = ends(statement)
     options.scheduler && cost(x)
     queue(x)
+  }
+
+  function ends(statement) {
+    return statement.ends === undefined ? (statement.ends = ending.test(statement.text)) : statement.ends
   }
 
   function batch(query, parts) {
@@ -283,7 +287,7 @@ export function Connection(ready, options, events) {
 
       const x = Exchange('query', part, connection.lease, extended)
       x.statement = part.wire.statement
-      x.ends = x.statement.ends === undefined ? (x.statement.ends = ending.test(x.statement.text)) : x.statement.ends
+      x.ends = ends(x.statement)
       x.batch = b
       x.nosync = i < parts.length - 1
       i === 0 && (x.trace = query.trace)
@@ -326,20 +330,28 @@ export function Connection(ready, options, events) {
     return x
   }
 
-  function part(x) {
-    sent.shift()
+  function part() {
+    settle(dequeue())
+    advance()
+    release()
+  }
+
+  function dequeue() {
+    const x = sent.shift()
     options.scheduler && timed(x)
     x.done = true
     x.open = false
     x.trace && traced--
     connection.blocker === x && (connection.blocker = null)
-    settle(x)
+    return x
+  }
+
+  function advance() {
     const next = sent[0]
     if (next && next.query) {
       next.query.active = true
       next.cancel && turn(next)
     }
-    release()
   }
 
   function abort(x) {
@@ -702,6 +714,10 @@ export function Connection(ready, options, events) {
     if (x === sent[0] && (query.active || x.for))
       return cancelling(x)
 
+    return postpone(x)
+  }
+
+  function postpone(x) {
     quiet(x)
     return new Promise((resolve, reject) => x.cancel = { resolve, reject })
   }
@@ -800,8 +816,7 @@ export function Connection(ready, options, events) {
       if (x === sent[0])
         return cancelling(x)
 
-      quiet(x)
-      return new Promise((resolve, reject) => x.cancel = { resolve, reject })
+      return postpone(x)
     }
 
     const first = pending.find(x => x.batch && x.batch.query === query)
@@ -1132,13 +1147,12 @@ export function Connection(ready, options, events) {
     }
 
     if (item.rows) {
-      item.finished = true
       item.flushing && sync(item)
       if (result.count || result.length)
         (item.last = new Promise(r => r(item.query.cursorFn(result)))).catch(noop)
     }
 
-    item.nosync && !item.error && part(item)
+    item.nosync && !item.error && part()
   }
 
   function unsafe(item) {
@@ -1152,7 +1166,7 @@ export function Connection(ready, options, events) {
   function EmptyQueryResponse() {
     const item = sent[0]
     item.kind === 'simple' && (item.results.push(item.result), item.result = new Result())
-    item.nosync && !item.error && part(item)
+    item.nosync && !item.error && part()
   }
 
   async function PortalSuspended() {
@@ -1200,26 +1214,15 @@ export function Connection(ready, options, events) {
   function ReadyForQuery(x, start) {
     connection.status = status = p.readyForQuery(x, start)
     frames.own(false)
-    const item = sent.shift()
-    options.scheduler && timed(item)
-    item.done = true
-    item.open = false
-    item.trace && traced--
+    const item = dequeue()
     item.kind === 'internal' && (rolling = false)
     status !== 'I' && !rolling && !item.lease && !connection.lease && options.max !== 1 && unsafe(item)
-    connection.blocker === item && (connection.blocker = null)
     settle(item)
     item.entry && item.entry.owner === item && (item.entry.owner = null)
     while (sent.length && sent[0].kind === 'local')
       settle(sent.shift())
     release()
-
-    const next = sent[0]
-    if (next && next.query) {
-      next.query.active = true
-      next.cancel && turn(next)
-    }
-
+    advance()
     closing && idle() && terminate()
     events.onready(connection)
   }
@@ -1476,12 +1479,7 @@ export function Connection(ready, options, events) {
   function readable(item) {
     return () => {
       item.wanted = true
-
-      if (!frames.paused())
-        return
-
-      wake()
-      frames.paused() || socket.resume()
+      frames.paused() && unpause()
     }
   }
 
@@ -1492,11 +1490,13 @@ export function Connection(ready, options, events) {
         return
 
       item.stream = null
-      if (frames.paused()) {
-        wake()
-        frames.paused() || socket.resume()
-      }
+      frames.paused() && unpause()
     }
+  }
+
+  function unpause() {
+    wake()
+    frames.paused() || socket.resume()
   }
 
   function CopyOutResponse() {
@@ -1539,11 +1539,6 @@ function oidOf(name, table, number, type) {
   return type
 }
 
-function key(name) {
-  const x = JSON.stringify(String(name))
-  return name === '__proto__' ? '[' + x + ']' : x
-}
-
 export function own(row, name, value) {
   Object.defineProperty(row, name, { value, writable: true, enumerable: true, configurable: true })
 }
@@ -1578,6 +1573,7 @@ function Exchange(kind, query, lease, write) {
     open: false,
     alone: !!(query && query.alone),
     describing: false,
+    described: false,
     learn: false,
     batch: null,
     nosync: false,
@@ -1591,7 +1587,6 @@ function Exchange(kind, query, lease, write) {
     synced: false,
     bound: false,
     suspended: false,
-    finished: false,
     done: false,
     ends: false,
     epoch: 0,
@@ -1604,6 +1599,7 @@ function Exchange(kind, query, lease, write) {
     unanswered: null,
     silence: null,
     completed: false,
+    awaiting: false,
     for: null,
     stream: null,
     copied: false,
@@ -1699,7 +1695,7 @@ function compile(columns, array, text, from) {
 
   body.push(array
     ? 'return [' + columns.map((c, j) => 'v' + j).join(',') + ']'
-    : 'return {' + columns.map((c, j) => key(c.name) + ':v' + j).join(',') + '}'
+    : 'return {' + columns.map((c, j) => JSON.stringify(String(c.name)) + ':v' + j).join(',') + '}'
   )
 
   return new Function('c', 'text', 'from', // eslint-disable-line
