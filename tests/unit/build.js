@@ -163,3 +163,19 @@ temporal && t('Values helper with Temporal instants', async() => {
     show(sql`values ${ sql(xs) }`)
   ]
 })
+
+t('In list and values helper with an ArrayBuffer or a DataView', async() => {
+  const { buffer } = new Uint8Array([72, 105, 0, 255])
+      , view = new DataView(buffer, 1, 2)
+      , queries = [
+        sql`select 1 where x in ${ sql([buffer]) }`,
+        sql`select 1 where x in ${ sql([view, buffer]) }`,
+        sql`values ${ sql([buffer, view]) }`
+      ]
+  return [
+    'select 1 where x in ($1)|select 1 where x in ($1,$2)|values ($1,$2)|true',
+    queries.map(x => x.text).concat(
+      queries.flatMap(x => x.parameters).every((x, i) => x === [buffer, view, buffer, buffer, view][i])
+    ).join('|')
+  ]
+})
