@@ -5,7 +5,11 @@
 ### Fixed
 
 - **Queries and transactions made while connecting keeps failing wait for the next attempt** (#1409). After two failed attempts they rejected at once with the previous attempt's error until the next attempt was due, also when the server was back. They now wait for the next attempt and get its result. The backoff between attempts is unchanged, and `queue_timeout` bounds the wait.
-- **The insert helper recognizes quoted schema-qualified tables with an alias and `INSERT INTO ONLY` targets.** Valid targets such as `insert into "s"."t" as x`, `insert into "c"."s"."t" as x`, and `insert into only t` fell back to identifiers and threw `TypeError: x.replace is not a function`.
+- **A prepared statement canceled, or stopped by `statement_timeout` or `lock_timeout`, while it waits for a lock rejects** (#1441). Postgres takes the locks when it binds the statement, so the error came before the statement ran and was taken for a stale one. The query was run again, waited for the same lock, and the cancel was lost.
+- **`sql.prepare()` keeps the transaction name as given** (#1440). Characters such as `:` and `/` were removed, and a name with none left committed the transaction instead of preparing it. A transaction the server rolls back instead of preparing now rejects with `TRANSACTION_ROLLED_BACK`, as it does for `COMMIT`.
+- **An `ArrayBuffer`, a `DataView` or any typed array is written to `bytea` as its bytes** (#1439). An `ArrayBuffer` was stored as the text `[object ArrayBuffer]`, also with the default `infer: true`.
+- **The insert helper works after a quoted schema-qualified table with an alias** (#1437), such as `insert into "s"."t" as x`. It threw `TypeError: x.replace is not a function`.
+- **`sql.listen` makes one attempt at a time when its connection is lost again during a re-`LISTEN`** (#1434). Each loss started another attempt without a delay, so the attempts multiplied, and `onlisten` ran once for each of them after the server was back.
 
 ## v4.4.0 - 26 December 2026
 
