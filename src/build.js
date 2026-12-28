@@ -206,8 +206,7 @@ function context(sql) {
       if (word && clauses[word] && (word !== 'in' || bare) && !compound(word, sql, i, end))
         return clauses[word]
       if (word === 'into') {
-        const n = words.length > 1 && words[words.length - 1] === 'only' ? words.length - 1 : words.length
-        if (n !== 1 && (n !== 3 || words[1] !== 'as'))
+        if (words.length !== 1 && (words.length !== 3 || words[1] !== 'as'))
           return null
         expectInsert = true
       }
