@@ -14,6 +14,7 @@ export const Errors = {
   connection,
   postgres,
   generic,
+  cancelled,
   notSupported
 }
 
@@ -35,10 +36,14 @@ function postgres(x) {
   return error
 }
 
-function generic(code, message) {
+function generic(code, message, from = generic) {
   const error = Object.assign(new Error(code + ': ' + message), { code })
-  Error.captureStackTrace(error, generic)
+  Error.captureStackTrace(error, from)
   return error
+}
+
+function cancelled(message = 'canceling statement due to user request') {
+  return generic('57014', message, cancelled)
 }
 
 function notSupported(x) {
@@ -62,4 +67,14 @@ export function queryError(error, q, debug) {
     types: { value: built ? built.oids : [], enumerable: !!debug, configurable: true, writable: true }
   })
   return error
+}
+
+export function copy(error) {
+  if (!error || typeof error !== 'object')
+    return error
+
+  const x = Object.create(Object.getPrototypeOf(error), Object.getOwnPropertyDescriptors(error))
+  Object.defineProperty(x, 'stack', { value: error.stack, writable: true, configurable: true })
+  ;['query', 'parameters', 'args', 'types'].forEach(k => delete x[k])
+  return x
 }

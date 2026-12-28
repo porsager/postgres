@@ -1,6 +1,6 @@
 import Stream from 'stream'
 import * as p from './protocol.js'
-import { Errors, queryError } from './errors.js'
+import { Errors, copy, queryError } from './errors.js'
 import Result from './result.js'
 import { CLOSE, Query } from './query.js'
 import { now, channels, listened } from './diagnostics.js'
@@ -668,20 +668,20 @@ export function Connection(ready, options, events) {
       return cancelBatch(query)
 
     if (stash && sent[0] && sent[0].query === query) {
-      sent[0].own = Errors.generic('57014', 'canceling statement due to user request')
+      sent[0].own = Errors.cancelled()
       go()
       return Promise.resolve()
     }
 
     if (running.has(query) || (sent[0] && sent[0].query === query && sent[0].awaiting))
-      return (query.aborted = Errors.generic('57014', 'canceling statement due to user request'), Promise.resolve())
+      return (query.aborted = Errors.cancelled(), Promise.resolve())
     const i = pending.findIndex(x => x.query === query || x.for === query)
 
     if (i !== -1) {
       const [x] = pending.splice(i, 1)
       x === fence && (fence = null)
       uncost(x)
-      settleError(x, Errors.generic('57014', 'canceling statement due to user request'))
+      settleError(x, Errors.cancelled())
       x.origin && unfence(x.origin)
       release()
       return Promise.resolve()
@@ -691,10 +691,10 @@ export function Connection(ready, options, events) {
     if (!x)
       return Promise.resolve()
 
-    query.cursorFn && (query.aborted = Errors.generic('57014', 'canceling statement due to user request'))
+    query.cursorFn && (query.aborted = Errors.cancelled())
 
     if (x.describing && (x === sent[0] || !query.timedOut))
-      return (x.halted = Errors.generic('57014', 'canceling statement due to user request'), x === sent[0] ? cancelling(x) : Promise.resolve())
+      return (x.halted = Errors.cancelled(), x === sent[0] ? cancelling(x) : Promise.resolve())
 
     if (x === sent[0] && x.completed)
       return (expect(x), Promise.resolve())
@@ -717,7 +717,7 @@ export function Connection(ready, options, events) {
         return (expect(x), x.cancel.resolve())
 
       if (x.awaiting)
-        return (x.query.aborted = Errors.generic('57014', 'canceling statement due to user request'), x.cancel.resolve())
+        return (x.query.aborted = Errors.cancelled(), x.cancel.resolve())
 
       cancelling(x).then(x.cancel.resolve, x.cancel.reject)
     }
@@ -806,7 +806,7 @@ export function Connection(ready, options, events) {
 
     const first = pending.find(x => x.batch && x.batch.query === query)
     if (first) {
-      first.own = Errors.generic('57014', 'canceling statement due to user request')
+      first.own = Errors.cancelled()
       first.write = () => { throw first.own }
     }
     return Promise.resolve()
@@ -1537,13 +1537,6 @@ export function Connection(ready, options, events) {
 
 function oidOf(name, table, number, type) {
   return type
-}
-
-function copy(error) {
-  const x = Object.create(Object.getPrototypeOf(error), Object.getOwnPropertyDescriptors(error))
-  Object.defineProperty(x, 'stack', { value: error.stack, writable: true, configurable: true })
-  ;['query', 'parameters', 'args', 'types'].forEach(k => delete x[k])
-  return x
 }
 
 function key(name) {

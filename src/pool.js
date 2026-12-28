@@ -1,7 +1,7 @@
 import { open as startup } from './startup.js'
 import { Connection, slow, notable } from './connection.js'
 import { Query } from './query.js'
-import { Errors, PostgresError, queryError } from './errors.js'
+import { Errors, PostgresError, copy, queryError } from './errors.js'
 import { channels, listened } from './diagnostics.js'
 
 const begins = /\bbegin\b/i
@@ -77,7 +77,7 @@ export function Pool(options, types) {
     options.query_timeout && !q.timer && !q.settled && !q.cursorFn && !q.streaming && deadline(q)
 
     if (ending && !lease)
-      return q.reject(queryError(Errors.connection('CONNECTION_ENDED', options, options.host[0], options.port[0]), q, options.debug))
+      return refuse(q, gone('CONNECTION_ENDED'))
 
     if (q.parts)
       return batch(q, lease)
@@ -150,9 +150,9 @@ export function Pool(options, types) {
     const statement = { name: '', text: built.text, oids: built.oids, columns: null }
         , run = c => (q.connection = c, c.describe(statement, built.oids, q).then(
           ({ params, columns }) => q.resolve({ string: built.text, types: params, name: '', columns }),
-          error => q.reject(queryError(error, q, options.debug))
+          error => refuse(q, error)
         ), q.onwrite && q.onwrite())
-    lease ? run(lease.connection) : place({ run, q, reject: error => q.reject(queryError(error, q, options.debug)) })
+    lease ? run(lease.connection) : place({ run, q })
   }
 
   function unbuilt(q, error, lease) {
@@ -173,18 +173,18 @@ export function Pool(options, types) {
       return reject(job, missing)
 
     if (job.q && job.q.cancelled) {
-      job.q.reject(queryError(Errors.generic('57014', 'canceling statement due to user request'), job.q, options.debug))
+      refuse(job.q, Errors.cancelled())
       return job.q.onwrite && job.q.onwrite()
     }
 
     if (lease) {
-      return lease.connection.closed ? job.q.reject(queryError(lease.connection.closed, job.q, options.debug))
-        : lease.released ? job.q.reject(queryError(ended(lease), job.q, options.debug))
+      return lease.connection.closed ? refuse(job.q, lease.connection.closed)
+        : lease.released ? refuse(job.q, ended(lease))
         : run(lease.connection, job)
     }
 
     if (signal.aborted)
-      return reject(job, Errors.connection('CONNECTION_DESTROYED', options, options.host[0], options.port[0]))
+      return reject(job, gone('CONNECTION_DESTROYED'))
 
     const c = waiting.length === 0 && pick(job)
     if (c)
@@ -383,16 +383,6 @@ export function Pool(options, types) {
     ;(options.open || startup)(options, signal, replacing.length ? replacing.shift() : 0).then(opened, failed)
   }
 
-  function copy(error) {
-    if (!error || typeof error !== 'object')
-      return error
-
-    const x = Object.create(Object.getPrototypeOf(error), Object.getOwnPropertyDescriptors(error))
-    Object.defineProperty(x, 'stack', { value: error.stack, writable: true, configurable: true })
-    ;['query', 'parameters', 'args', 'types'].forEach(k => delete x[k])
-    return x
-  }
-
   function stuck() {
     for (const c of connections) {
       if (!c.lease)
@@ -575,7 +565,7 @@ export function Pool(options, types) {
 
   function reject(job, error) {
     started(job)
-    job.lease ? job.reject(error) : job.q ? job.q.reject(queryError(error, job.q, options.debug)) : job.reject(error)
+    job.lease ? job.reject(error) : refuse(job.q, error)
   }
 
   function lifetime(c) {
@@ -687,7 +677,7 @@ export function Pool(options, types) {
       throw withdrawn(kind)
 
     if (ending)
-      throw Errors.connection('CONNECTION_ENDED', options, options.host[0], options.port[0])
+      throw gone('CONNECTION_ENDED')
 
     const missing = retype()
     if (missing)
@@ -721,10 +711,10 @@ export function Pool(options, types) {
       released: false,
       send(q) {
         if (c.closed)
-          return q.reject(queryError(c.closed, q, options.debug))
+          return refuse(q, c.closed)
 
         if (released)
-          return q.reject(queryError(ended(x), q, options.debug))
+          return refuse(q, ended(x))
 
         queries.add(q)
         chain = chain.then(() => new Promise(resolve => {
@@ -763,6 +753,14 @@ export function Pool(options, types) {
     job.resolve(x)
   }
 
+  function refuse(q, error) {
+    q.reject(queryError(error, q, options.debug))
+  }
+
+  function gone(code) {
+    return Errors.connection(code, options, options.host[0], options.port[0])
+  }
+
   function ended(lease) {
     return Errors.generic('UNSAFE_TRANSACTION', 'The ' + lease.kind + ' has ended')
   }
@@ -775,12 +773,12 @@ export function Pool(options, types) {
   }
 
   function withdrawn(kind) {
-    return Errors.generic('57014', 'canceling the ' + kind + ' waiting for a connection due to user request')
+    return Errors.cancelled('canceling the ' + kind + ' waiting for a connection due to user request')
   }
 
   function cancel(q) {
     if (waiting.remove(x => x.q === q && (started(x), true))) {
-      q.reject(queryError(Errors.generic('57014', 'canceling statement due to user request'), q, options.debug))
+      refuse(q, Errors.cancelled())
       return Promise.resolve()
     }
 
@@ -813,7 +811,7 @@ export function Pool(options, types) {
       connections.forEach(c => inflight(c) === 0 && !c.lease && c.close())
 
     if (connections.size === 0 && opening === 0 && waiting.length) {
-      const error = Errors.connection('CONNECTION_ENDED', options, options.host[0], options.port[0])
+      const error = gone('CONNECTION_ENDED')
       waiting.take().forEach(job => reject(job, error))
     }
 
@@ -831,7 +829,7 @@ export function Pool(options, types) {
     endTimer = null
     signal.aborted = true
     signal.sockets.forEach(x => x.destroy())
-    const error = Errors.connection('CONNECTION_DESTROYED', options, options.host[0], options.port[0])
+    const error = gone('CONNECTION_DESTROYED')
     waiting.take().forEach(job => reject(job, error))
     connections.forEach(c => c.destroy())
     connections.size === 0 && finishing()
