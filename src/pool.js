@@ -459,7 +459,7 @@ export function Pool(options, types) {
 
       typesFailing === null && (typesFailing = now())
       typeRetries++
-      if (options.connect_timeout && now() - typesFailing >= options.connect_timeout * 1000) {
+      if (expired(typesFailing)) {
         typeRetries = 0
         typesFailing = null
         return [...paused].forEach(x => {
@@ -468,7 +468,7 @@ export function Pool(options, types) {
         })
       }
 
-      const wait = 1000 * (typeof options.backoff === 'function' ? options.backoff(typeRetries) : options.backoff)
+      const wait = delay(options, typeRetries)
       paused.size && (retryTypes = setTimeout(() => (retryTypes = null, need()), wait))
     })
   }
@@ -484,11 +484,12 @@ export function Pool(options, types) {
     drain()
   }
 
-  function runner(c) {
+  function runner(c, typing) {
     return text => new Promise((resolve, reject) => {
       const q = new Query([text], [], Object.assign(() => {}, { options }), { simple: true })
       q.executed = true
       q.watch(resolve, reject)
+      typing && (c.typing = q)
       bound(c, q)
       c.simple(q, text)
     })
@@ -520,14 +521,7 @@ export function Pool(options, types) {
     typesLoading = true
     c.loading = types.named
     c.typing = null
-    types.load(text => new Promise((resolve, reject) => {
-      const q = new Query([text], [], Object.assign(() => {}, { options }), { simple: true })
-      q.executed = true
-      q.watch(resolve, reject)
-      types.named || (c.typing = q)
-      bound(c, q)
-      c.simple(q, text)
-    })).then(() => typesLoaded = true, error => answered(error)
+    types.load(runner(c, !types.named)).then(() => typesLoaded = true, error => answered(error)
       ? typesLoaded = true
       : error && error.code === 'TYPE_NOT_FOUND' && (typesError = error, typesFailed = now())
     ).then(() => {
@@ -555,12 +549,14 @@ export function Pool(options, types) {
   function attempted(error) {
     failingSince === null && (failingSince = now())
     retries++
-    nextAttempt = now() + 1000 * (typeof options.backoff === 'function' ? options.backoff(retries) : options.backoff)
+    nextAttempt = now() + delay(options, retries)
 
     const transient = !!error && (error.code === 'CONNECTION_CLOSED' || error.code === '53300')
-        , expired = options.connect_timeout && now() - failingSince >= options.connect_timeout * 1000
+    stuck() && opening === 0 && (!transient || expired(failingSince) || ending) && waiting.take().forEach((job, i) => reject(job, i ? copy(error) : error))
+  }
 
-    stuck() && opening === 0 && (!transient || expired || ending) && waiting.take().forEach((job, i) => reject(job, i ? copy(error) : error))
+  function expired(since) {
+    return options.connect_timeout && now() - since >= options.connect_timeout * 1000
   }
 
   function reject(job, error) {
@@ -1024,6 +1020,10 @@ function Statements(scheduler) {
     map.forEach(x => x.live = false)
     map.clear()
   }
+}
+
+export function delay(options, retries) {
+  return 1000 * (typeof options.backoff === 'function' ? options.backoff(retries) : options.backoff)
 }
 
 function inflight(c) {

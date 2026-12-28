@@ -17,7 +17,7 @@ import {
 
 import { Identifier, Builder, escapeIdentifier } from './build.js'
 import { Query, CLOSE, chained } from './query.js'
-import { Pool } from './pool.js'
+import { Pool, delay } from './pool.js'
 import { Errors, PostgresError } from './errors.js'
 import Subscribe from './subscribe.js'
 import largeObject from './large.js'
@@ -449,8 +449,7 @@ function Listen(options) {
 
       failed(channel, error)
       retries++
-      const seconds = typeof options.backoff === 'function' ? options.backoff(retries) : options.backoff
-      channel.timer = options.timers.setTimeout(() => !closing && channels.get(name) === channel && relisten(channel, name, retries), seconds * 1000)
+      channel.timer = options.timers.setTimeout(() => !closing && channels.get(name) === channel && relisten(channel, name, retries), delay(options, retries))
     })
   }
 
