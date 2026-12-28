@@ -329,7 +329,7 @@ function valuesBuilder(first, columns, o) {
 
 function isRow(x) {
   return x !== null && typeof x === 'object' && !isFragment(x)
-    && !(x instanceof Date || x instanceof Uint8Array || x instanceof Parameter || temporal(x))
+    && !(x instanceof Date || x instanceof Uint8Array || x instanceof ArrayBuffer || x instanceof DataView || x instanceof Parameter || temporal(x))
 }
 
 function values(first, rest, o) {
