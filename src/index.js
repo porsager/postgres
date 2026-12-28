@@ -417,11 +417,7 @@ function Listen(options) {
           return
 
         channels.forEach(channel => failed(channel, error))
-        channels.forEach((channel, name) => {
-          // A pending LISTEN or scheduled retry will reconnect with backoff.
-          if (!channel.pending && !channel.timer)
-            relisten(channel, name)
-        })
+        channels.forEach((channel, name) => channel.pending || channel.timer || relisten(channel, name))
       },
       onnotify(channel, payload) {
         channels.has(channel) && [...channels.get(channel).listeners].forEach(l => l.fn(payload))
