@@ -170,9 +170,6 @@ export function Connection(ready, options, events) {
   }
 
   function write(x) {
-    if (x.kind === 'local' && sent.length === 0)
-      return queueMicrotask(() => settle(x))
-
     prepared.size > limit && (!x.batch || x.batch.parts[0] === x.query) && evict()
 
     const mark = out.length
@@ -1045,10 +1042,6 @@ export function Connection(ready, options, events) {
   }
 
   function received(x, columns) {
-    if (x.kind === 'simple' && x.result.command !== null) {
-      x.results.push(x.result)
-      x.result = new Result()
-    }
     x.columns = columns
     x.result.columns = shown(x, columns)
     if (x.learn) {
@@ -1390,7 +1383,6 @@ export function Connection(ready, options, events) {
     const { query } = x
 
     if (x.kind === 'simple') {
-      x.result.command !== null && x.results.push(x.result)
       const results = x.results
       return query.resolve(results.length > 1 ? results : results[0] || x.result)
     }
