@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **Queries made during connection backoff wait for the next attempt instead of failing with a stale error** (#1409). After two or more failed connection attempts, `place()` and `lease()` immediately rejected new queries with the previous attempt's error until `nextAttempt` passed, even if the server was accepting connections again. Queries now queue for the scheduled retry attempt, keeping backoff intact and respecting `queue_timeout`.
+- **Queries and transactions made while connecting keeps failing wait for the next attempt** (#1409). After two failed attempts they rejected at once with the previous attempt's error until the next attempt was due, also when the server was back. They now wait for the next attempt and get its result. The backoff between attempts is unchanged, and `queue_timeout` bounds the wait.
 
 ## v4.4.0 - 26 December 2026
 

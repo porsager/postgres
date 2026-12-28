@@ -1155,24 +1155,25 @@ t('sql.options.parsers and sql.options.serializers are objects keyed by oid', as
   return ['5 true true', [parsers[23]('5'), Object.keys(parsers).length > 0, typeof serializers[23] === 'function'].join(' '), await sql.end()]
 })
 
-t('Queries and transactions fail fast with the connection error while connections keep failing', async() => {
-  const sql = postgres({ ...options, port: 1, max: 2 })
-  const times = []
+t('Queries and transactions made while connections keep failing wait for the next attempt and get its error', async() => {
+  const sql = postgres({ ...options, port: 1, max: 2, backoff: () => 0.1 })
+  const results = []
   for (let i = 0; i < 4; i++) {
     const start = Date.now()
-    times.push(await sql`select 1`.catch(e => e.code), Date.now() - start)
+    results.push([await sql`select 1`.catch(e => e.code), Date.now() - start])
   }
   for (let i = 0; i < 3; i++) {
     const start = Date.now()
-    times.push(await sql.begin(sql => sql`select 1`).catch(e => e.code), Date.now() - start)
+    results.push([await sql.begin(sql => sql`select 1`).catch(e => e.code), Date.now() - start])
   }
-  const codes = times.filter((x, i) => i % 2 === 0)
-  const slow = times.filter((x, i) => i % 2 === 1 && i > 3 && x > 200)
   await sql.end()
-  return ['true x7, slow 0', codes.every(x => x === 'ECONNREFUSED') + ' x' + codes.length + ', slow ' + slow.length]
+  return [
+    'ECONNREFUSED x7, waited 6',
+    [...new Set(results.map(x => x[0]))].join() + ' x' + results.length + ', waited ' + results.filter(x => x[1] >= 80).length
+  ]
 })
 
-t('Errors from fast failures are separate objects for each query', async() => {
+t('Errors from failed connection attempts are separate objects for each query', async() => {
   const sql = postgres({ ...options, port: 1 })
   const errors = []
   for (let i = 0; i < 4; i++)
