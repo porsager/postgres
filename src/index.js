@@ -291,7 +291,7 @@ function Postgres(a, b) {
       scoped.prepare = x => {
         if (inside)
           throw Errors.generic('NESTED_TRANSACTION_MODE', 'A nested transaction can not be prepared, only the outermost one')
-        prepare = x.replace(/\\/g, '\\\\').replace(/'/g, '\'\'')
+        prepare = x ? x.replace(/\\/g, '\\\\').replace(/'/g, '\'\'') : null
       }
 
       name && await control(lease, 'savepoint ' + identifier(name))

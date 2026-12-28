@@ -580,7 +580,7 @@ t('Savepoint names are quoted', async() => {
 
 t('A prepared transaction keeps its name as given', async() => {
   await sql`create table test (a int)`
-  const names = ['order:1/a+b', '订单', 'a\\\'b\\', '']
+  const names = ['order:1/a+b', '订单', 'a\\\'b\\']
       , found = []
   for (const name of names) {
     await sql.begin(async sql => {
@@ -594,6 +594,17 @@ t('A prepared transaction keeps its name as given', async() => {
   }
   const [{ n }] = await sql`select count(*)::int as n from test`
   return [JSON.stringify(names.map(x => [x])) + ' 0', JSON.stringify(found) + ' ' + n, await sql`drop table test`]
+})
+
+t('sql.prepare() with an empty name commits, as in 3.x', async() => {
+  await sql`create table test (a int)`
+  await sql.begin(async sql => {
+    await sql`insert into test values (1)`
+    sql.prepare('')
+  })
+  const [{ n }] = await sql`select count(*)::int as n from test`
+      , [{ x }] = await sql`select count(*)::int as x from pg_prepared_xacts where database = current_database()`
+  return ['1 0', n + ' ' + x, await sql`drop table test`]
 })
 
 t('sql.prepare() rejects when the server rolls back instead of preparing', async() => {
