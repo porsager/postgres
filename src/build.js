@@ -189,12 +189,13 @@ function context(sql) {
       while (i >= 0 && !(sql[i] === c && sql[i - 1] !== c))
         sql[i] === c ? i -= 2 : i--
       i--
-      if (sql[i] === '.')
-        i--
-      else if (depth === 0 && c === '"' && sql[end + 1] === '.' && words.length)
-        words[words.length - 1] = sql.slice(i + 1, end + 1) + words[words.length - 1]
-      else if (depth === 0 && c === '"')
-        words.push(sql.slice(i + 1, end + 1))
+      if (depth === 0 && c === '"') {
+        const part = sql.slice(i + 1, end + 1)
+        sql[end + 1] === '.' && words.length
+          ? words[words.length - 1] = part + '.' + words[words.length - 1]
+          : words.push(part)
+      }
+      sql[i] === '.' && i--
     } else if (isWord(c)) {
       const end = i + 1
       while (i >= 0 && (isWord(sql[i]) || sql[i] === '.'))
@@ -205,7 +206,8 @@ function context(sql) {
       if (word && clauses[word] && (word !== 'in' || bare) && !compound(word, sql, i, end))
         return clauses[word]
       if (word === 'into') {
-        if (words.length !== 1 && (words.length !== 3 || words[1] !== 'as'))
+        const n = words.length > 1 && words[words.length - 1] === 'only' ? words.length - 1 : words.length
+        if (n !== 1 && (n !== 3 || words[1] !== 'as'))
           return null
         expectInsert = true
       }
@@ -219,7 +221,9 @@ function context(sql) {
         return null
       if (word && !expectInsert && stops.has(word) && !(calls.has(word) && following(sql, end) === '(') && !compound(word, sql, i, end))
         return null
-      word && words.push(word)
+      word && (sql[end] === '.' && words.length
+        ? words[words.length - 1] = word + '.' + words[words.length - 1]
+        : words.push(word))
       bare = false
     } else if (c === '/' && sql[i - 1] === '*') {
       i -= 2

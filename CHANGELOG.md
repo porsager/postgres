@@ -5,6 +5,7 @@
 ### Fixed
 
 - **Queries and transactions made while connecting keeps failing wait for the next attempt** (#1409). After two failed attempts they rejected at once with the previous attempt's error until the next attempt was due, also when the server was back. They now wait for the next attempt and get its result. The backoff between attempts is unchanged, and `queue_timeout` bounds the wait.
+- **The insert helper recognizes quoted schema-qualified tables with an alias and `INSERT INTO ONLY` targets.** Valid targets such as `insert into "s"."t" as x`, `insert into "c"."s"."t" as x`, and `insert into only t` fell back to identifiers and threw `TypeError: x.replace is not a function`.
 
 ## v4.4.0 - 26 December 2026
 

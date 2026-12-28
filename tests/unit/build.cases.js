@@ -198,6 +198,42 @@ export default [
     []
   ],
   [
+    'Insert into a quoted schema table with an alias',
+    sql => sql`insert into "s"."t" as x ${ sql({ a: 1 }) } returning x`,
+    'insert into "s"."t" as x ("a")values($1) returning x',
+    [1]
+  ],
+  [
+    'Insert into a quoted schema table with a quoted alias',
+    sql => sql`insert into "s"."t" as "x" ${ sql({ a: 1 }) } returning "x"`,
+    'insert into "s"."t" as "x" ("a")values($1) returning "x"',
+    [1]
+  ],
+  [
+    'Insert into a three-part quoted table with an alias',
+    sql => sql`insert into "c"."s"."t" as x ${ sql({ a: 1 }) }`,
+    'insert into "c"."s"."t" as x ("a")values($1)',
+    [1]
+  ],
+  [
+    'Insert into a schema-qualified quoted table with an alias',
+    sql => sql`insert into s."t" as x ${ sql({ a: 1 }) }`,
+    'insert into s."t" as x ("a")values($1)',
+    [1]
+  ],
+  [
+    'Insert into ONLY table',
+    sql => sql`insert into only t ${ sql({ a: 1 }) }`,
+    'insert into only t ("a")values($1)',
+    [1]
+  ],
+  [
+    'Insert into ONLY quoted schema table with an alias',
+    sql => sql`insert into only "s"."t" as x ${ sql({ a: 1 }) }`,
+    'insert into only "s"."t" as x ("a")values($1)',
+    [1]
+  ],
+  [
     'Values of objects with picked columns (#1073)',
     sql => sql`select * from (values ${ sql([{ a: 1, b: 2 }, { a: 3, b: 4 }], 'a', 'b') }) as v (a, b)`,
     'select * from (values ($1,$2),($3,$4)) as v (a, b)',
