@@ -201,6 +201,19 @@ t('Large object tell, size, truncate, and ranges for readable and writable', asy
   ]
 })
 
+t('Large object with a transform', async() => {
+  const sql = postgres({ ...options, transform: { ...postgres.pascal, row: x => Object.entries(x) } })
+      , lo = await sql.largeObject()
+  await lo.write(Buffer.from('0123456789'))
+  let s = ''
+  for await (const x of await lo.readable({ start: 2 }))
+    s += x
+  const [[[name]]] = await lo.tell()
+  await lo.close()
+  await sql.end()
+  return ['23456789 LoTell64', s + ' ' + name]
+})
+
 t('Multiple statements give one result each', async() => {
   await sql`create table test (x int)`
   const xs = await sql.unsafe('update test set x = 1; delete from test; select 1 as a')
