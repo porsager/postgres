@@ -5,8 +5,8 @@ export default function largeObject(sql, oid, mode = 0x00020000 | 0x00040000) {
     const transaction = sql.begin(async sql => {
       let finish
         , fail
-      !oid && ([{ oid }] = await sql`select lo_creat(-1) as oid`)
-      const [{ fd }] = await sql`select lo_open(${ oid }, ${ mode }) as fd`
+      !oid && ([{ oid }] = await sql`select lo_creat(-1) as oid`.transform(false))
+      const [{ fd }] = await sql`select lo_open(${ oid }, ${ mode }) as fd`.transform(false)
 
       const lo = {
         writable,
@@ -47,7 +47,7 @@ export default function largeObject(sql, oid, mode = 0x00020000 | 0x00040000) {
           read(size) {
             const l = Math.min(size, max)
             max -= l
-            lo.read(l).then(([{ data }]) => {
+            lo.read(l).transform(false).then(([{ data }]) => {
               data.length && this.push(data)
               if (data.length < l || max === 0)
                 this.push(null)
