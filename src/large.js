@@ -36,11 +36,11 @@ export default function largeObject(sql, oid, mode = 0x00020000 | 0x00040000) {
 
       async function readable({
         highWaterMark = 2048 * 8,
-        start = 0,
+        start = null,
         end = Infinity
       } = {}) {
         let max = end - start
-        start && await lo.seek(start)
+        start != null && await lo.seek(start)
 
         return new Stream.Readable({
           highWaterMark,
@@ -58,9 +58,9 @@ export default function largeObject(sql, oid, mode = 0x00020000 | 0x00040000) {
 
       async function writable({
         highWaterMark = 2048 * 8,
-        start = 0
+        start = null
       } = {}) {
-        start && await lo.seek(start)
+        start != null && await lo.seek(start)
 
         return new Stream.Writable({
           highWaterMark,

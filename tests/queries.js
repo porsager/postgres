@@ -214,6 +214,22 @@ t('Large object with a transform', async() => {
   return ['23456789 LoTell64', s + ' ' + name]
 })
 
+t('A large object readable or writable with start 0 starts at the beginning', async() => {
+  const lo = await sql.largeObject()
+      , read = async options => {
+        let s = ''
+        for await (const x of await lo.readable(options))
+          s += x
+        return s
+      }
+  await lo.write(Buffer.from('0123456789'))
+  const range = await read({ start: 0, end: 4 })
+      , writable = await lo.writable({ start: 0 })
+  await new Promise(r => writable.end('ab', r))
+  const all = await read({ start: 0 })
+  return ['0123 ab23456789', range + ' ' + all, await lo.close()]
+})
+
 t('Multiple statements give one result each', async() => {
   await sql`create table test (x int)`
   const xs = await sql.unsafe('update test set x = 1; delete from test; select 1 as a')
