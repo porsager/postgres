@@ -248,7 +248,7 @@ export function Types(options = {}) {
   function unknown(oids) {
     for (let i = 0; i < oids.length; i++) {
       const oid = oids[i]
-      if (oid >= 16384 && !(oid in parsers) && !(oid in serializers) && !(oid in elements) && !(oid in bases))
+      if (oid >= 10000 && !(oid in parsers) && !(oid in serializers) && !(oid in elements) && !(oid in bases))
         return true
     }
     return false
@@ -344,7 +344,7 @@ export function Types(options = {}) {
   function fetched(run) {
     return run(
       'select oid::int, typelem::int as element, typdelim as delimiter, typbasetype::int as base, typtype as kind '
-      + 'from pg_catalog.pg_type where typtype = \'d\' or (typcategory = \'A\' and oid >= 16384)'
+      + 'from pg_catalog.pg_type where typtype = \'d\' or (typcategory = \'A\' and oid >= 10000)'
     ).then(rows => rows.forEach(({ oid, element, delimiter, base, kind }) => {
       if (oid in parsers || oid in serializers)
         return
