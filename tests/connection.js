@@ -140,6 +140,15 @@ t('Login using scram-sha-256', async() => {
   return [true, (await postgres({ ...options, ...login_scram })`select true as x`)[0].x]
 })
 
+t('Login using scram-sha-256 prepares the password as Postgres does', async() => {
+  const failed = []
+  for (const pass of ['n\xba1', 'a\xa0b', 'co\xadop', 'Cafe\u0301', '\uff30ass', '\xba\u{1f600}', '\xaa\u05d0', '\xba\u0234', '\xad']) {
+    exec('psql', ['-c', 'alter user postgres_js_test_saslprep password \'' + pass + '\''])
+    await postgres({ ...options, user: 'postgres_js_test_saslprep', pass })`select 1`.catch(e => failed.push(escape(pass) + ' ' + e.code))
+  }
+  return ['', failed.join()]
+})
+
 t('Parallel connections using scram-sha-256', {
   timeout: 2
 }, async() => {

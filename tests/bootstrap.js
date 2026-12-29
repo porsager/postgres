@@ -13,6 +13,8 @@ exec('psql', ['-c', 'alter system set password_encryption=\'scram-sha-256\''])
 exec('psql', ['-c', 'select pg_reload_conf()'])
 exec('psql', ['-c', 'drop user if exists postgres_js_test_scram'])
 exec('psql', ['-c', 'create user postgres_js_test_scram with password \'postgres_js_test_scram\''])
+exec('psql', ['-c', 'drop user if exists postgres_js_test_saslprep'])
+exec('psql', ['-c', 'create user postgres_js_test_saslprep'])
 
 exec('createdb', ['postgres_js_test'])
 exec('psql', ['-c', 'grant all on database postgres_js_test to postgres_js_test'])
