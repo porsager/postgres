@@ -721,6 +721,18 @@ t('A pool reads array types and domains only once a query meets a type it does n
   return ['0 ok,sad 1 sad', [before, m.join(), fetches(), n.join()].join(' '), await fresh.end(), await sql`drop type test_mood`]
 })
 
+t('Arrays of information_schema domains are read as arrays', async() => {
+  const fresh = postgres({ ...options, max: 1 })
+  const [{ names, positions }] = await fresh`
+    select
+      array_agg(column_name order by ordinal_position) as names,
+      array_agg(ordinal_position order by ordinal_position) as positions
+    from information_schema.columns
+    where table_schema = 'pg_catalog' and table_name = 'pg_language' and ordinal_position < 4
+  `
+  return ['["oid","lanname","lanowner"] [1,2,3]', JSON.stringify(names) + ' ' + JSON.stringify(positions), await fresh.end()]
+})
+
 t('A custom type with decode reads its values from their bytes, and its arrays with parse', async() => {
   const parse = x => 'parse ' + x
       , decode = (x, start, end) => 'decode ' + x.toString('latin1', start, end)
