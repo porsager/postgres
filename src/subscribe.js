@@ -70,7 +70,7 @@ export default function Subscribe(postgres, options) {
 
     const unsubscribe = () => {
       fns.delete(subscriber)
-      fns.size === 0 && subscribers.delete(event)
+      fns.size === 0 && subscribers.get(event) === fns && subscribers.delete(event)
     }
 
     return connection.then(() => {

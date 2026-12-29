@@ -212,6 +212,25 @@ t('subscribe to a table with a one letter name', { timeout: 10 }, async() => {
   return ['a,a.b,row a.b', seen.join(), await done()]
 })
 
+t('unsubscribing twice keeps a later subscription to the same event', { timeout: 10 }, async() => {
+  const { sql, done } = await replicating()
+      , seen = []
+
+  const first = await sql.subscribe('insert:test', row => seen.push('first ' + row.name))
+  await first.unsubscribe()
+  const second = await sql.subscribe('insert:test', row => seen.push('second ' + row.name))
+  const all = await sql.subscribe('insert', row => seen.push('all ' + row.name))
+  await first.unsubscribe()
+  await sql`insert into test (name) values ('a')`
+  await until(() => seen.includes('all a'))
+  await second.unsubscribe()
+  await sql`insert into test (name) values ('b')`
+  await until(() => seen.includes('all b'))
+  await all.unsubscribe()
+
+  return ['all a,second a,all b', seen.join(), await done()]
+})
+
 t('subscribe with a persistent slot resumes where it left off', { timeout: 10 }, async() => {
   const { sql, done, replica } = await replicating('postgresjs_resume')
       , seen = []
