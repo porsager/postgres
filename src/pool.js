@@ -945,7 +945,7 @@ function Statements(scheduler) {
     if (x)
       return x
 
-    texts.set(text, x = { text, est: undefined, alone: undefined, params: undefined })
+    texts.set(text, x = { text, est: undefined, alone: undefined, params: undefined, columns: undefined })
     texts.size > limit && texts.delete(texts.keys().next().value)
     return x
   }
