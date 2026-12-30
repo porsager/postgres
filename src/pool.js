@@ -533,7 +533,7 @@ export function Pool(options, types) {
       typesError
         ? waiting.take().forEach(job => reject(job, copy(typesError)))
         : typesLoaded || [...connections].some(x => !x.closed && !x.typing && (loadTypes(x), true))
-      drain()
+      resume()
     })
   }
 

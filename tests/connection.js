@@ -668,6 +668,26 @@ t('A lazy read of array types whose connection closes is retried after backoff',
   return ['ok,sad 1', m.join() + ' ' + proxy.closes(), await sql`drop type test_mood`]
 })
 
+t('A query answered together with the read of array types at the start is not left waiting', async() => {
+  await sql`create type test_mood as enum ('ok', 'sad')`
+  const proxy = net.createServer(client => {
+    const server = net.connect(options.port || 5432, options.host || 'localhost')
+        , answers = []
+        , timer = setInterval(() => client.write(Buffer.concat(answers.splice(0))), 50)
+    client.on('data', x => server.write(x))
+    server.on('data', x => answers.push(x))
+    client.on('error', () => server.destroy())
+    server.on('error', () => client.destroy())
+    client.on('close', () => (clearInterval(timer), server.destroy()))
+  })
+  await new Promise(r => proxy.listen(0, 'localhost', r))
+  const eager = postgres({ ...options, host: 'localhost', port: proxy.address().port, eager_types: true })
+  const [{ m }] = await eager`select '{ok,sad}'::test_mood[] as m`
+  await eager.end()
+  proxy.close()
+  return ['ok|sad', [].concat(m).join('|'), await sql`drop type test_mood`]
+})
+
 t('A lazy read of array types that keeps failing rejects the query once connect_timeout has passed', { timeout: 10 }, async() => {
   await sql`create type test_mood as enum ('ok', 'sad')`
   const proxy = await closingTypes(Infinity)
