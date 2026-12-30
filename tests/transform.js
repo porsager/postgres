@@ -296,6 +296,19 @@ t('json: true renames the keys of JSON values sent, and a value read matches aga
   ]
 })
 
+t('json: true gives a jsonb[] value back as it was sent', async() => {
+  const { raw, sql, done } = await jsonTable({ ...postgres.camel, json: true })
+  await raw`alter table test add past_homes jsonb[]`
+  await sql`insert into test ${ sql({ id: 1, pastHomes: [{ zipCode: 1 }, null, { zipCode: 2 }] }) }`
+  const [{ past_homes }] = await raw`select past_homes from test`
+  const [{ pastHomes }] = await sql`select past_homes from test`
+  return [
+    '[{"zip_code":1},null,{"zip_code":2}] [{"zipCode":1},null,{"zipCode":2}]',
+    JSON.stringify(past_homes) + ' ' + JSON.stringify(pastHomes),
+    await done()
+  ]
+})
+
 t('JSON values are sent as they are without json: true', async() => {
   const { raw, sql, done } = await jsonTable(postgres.camel)
   await sql`insert into test ${ sql({ id: 1, homeAddress: { streetName: 'Main St' } }) }`

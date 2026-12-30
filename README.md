@@ -1014,7 +1014,7 @@ const data = await sql`SELECT ${ sql('aTest', 'bTest') } FROM camel_case`
 console.log(data) // [ { aTest: 1, bTest: '1' } ]
 ```
 
-The built-in transforms also rename the keys of JSON values in results, but send JSON values as they are. Add `json: false` to leave JSON values as they are both ways, or `json: true` to rename their keys when sending as well: `postgres({ transform: { ...postgres.camel, json: false } })`.
+The built-in transforms also rename the keys of JSON values in results, but send JSON values as they are. Add `json: false` to leave JSON values as they are both ways, or `json: true` to rename their keys when sending as well: `postgres({ transform: { ...postgres.camel, json: false } })`. The keys in `json[]` and `jsonb[]` values are only renamed with `json: true`, both ways.
 
 To only perform half of the transformation (eg. only the transformation **to** or **from** camel case), use the other transformation functions:
 
