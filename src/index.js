@@ -129,7 +129,7 @@ function Postgres(a, b) {
       return new Query([string], args, handler, {
         prepare: false,
         ...options,
-        simple: 'simple' in options ? options.simple : args.length === 0
+        simple: 'simple' in options ? options.simple : args.length === 0 && !options.prepare
       })
     }
 
@@ -171,7 +171,7 @@ function Postgres(a, b) {
       Object.assign(fileHandler, handler)
       return new Query([], args, fileHandler, {
         ...options,
-        simple: 'simple' in options ? options.simple : args.length === 0
+        simple: 'simple' in options ? options.simple : args.length === 0 && !options.prepare
       })
     }
   }

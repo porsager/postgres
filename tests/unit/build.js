@@ -179,3 +179,24 @@ t('In list and values helper with an ArrayBuffer or a DataView', async() => {
     ).join('|')
   ]
 })
+
+t('unsafe and file use the extended protocol when prepare is true without args', async() => [
+  JSON.stringify([
+    [false, true],
+    [false, true],
+    [true, false],
+    [true, true],
+    [false, true],
+    [false, true],
+    [true, undefined]
+  ]),
+  JSON.stringify([
+    sql.unsafe('select 1', { prepare: true }),
+    sql.unsafe('select 1', [], { prepare: true }),
+    sql.unsafe('select 1'),
+    sql.unsafe('select 1', { prepare: true, simple: true }),
+    sql.file('select.sql', { prepare: true }),
+    sql.file('select.sql', [], { prepare: true }),
+    sql.file('select.sql')
+  ].map(q => [q.options.simple, q.options.prepare]))
+])
