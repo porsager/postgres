@@ -527,7 +527,7 @@ function parseDate(x) {
   return !p ? new Date(x) : typeof p === 'number' ? p : utc(p)
 }
 
-function parseTimestamp(x) {
+export function parseTimestamp(x) {
   const p = infinite(x) || parts(x)
   if (!p || typeof p === 'number')
     return p || new Date(x)

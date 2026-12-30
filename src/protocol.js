@@ -250,8 +250,8 @@ export function bind(w, portal, name, values = [], formats = [], resultFormats =
   return w.end()
 }
 
-export function run(w, portal, name, values, rows, flushing, formats) {
-  bind(w, portal, name, values, undefined, formats || undefined)
+export function run(w, portal, name, values, rows, flushing, formats, sent) {
+  bind(w, portal, name, values, sent, formats || undefined)
   execute(w, portal, rows)
   return flushing ? flush(w) : sync(w)
 }

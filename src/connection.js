@@ -82,6 +82,7 @@ export function Connection(ready, options, events) {
     lifeTimer: null,
     fatal: null,
     uncertain: false,
+    failure: null,
     onended: null,
     send,
     batch,
@@ -538,10 +539,11 @@ export function Connection(ready, options, events) {
 
   function run(x, name) {
     const mark = out.length
+        , sent = x.query.wire.built.untyped ? binary(x.values) : undefined
     try {
       x.nosync
-        ? (p.bind(out, x.portal, name, x.values, undefined, x.formats || undefined), p.execute(out, x.portal, x.rows))
-        : p.run(out, x.portal, name, x.values, x.rows, x.flushing, x.formats)
+        ? (p.bind(out, x.portal, name, x.values, sent, x.formats || undefined), p.execute(out, x.portal, x.rows))
+        : p.run(out, x.portal, name, x.values, x.rows, x.flushing, x.formats, sent)
     } catch (error) {
       out.truncate(mark)
       throw error
@@ -549,6 +551,10 @@ export function Connection(ready, options, events) {
     x.flushing || (x.synced = true)
     const oids = x.entry ? x.entry.oids : x.params || (x.loose ? null : x.query.wire.built.oids)
     oids ? debug(x.statement.text, x.values, oids) : (x.later = true)
+  }
+
+  function binary(values) {
+    return values.some(x => x instanceof Uint8Array) ? values.map(x => x instanceof Uint8Array ? 1 : 0) : undefined
   }
 
   function logged(item, oids) {
@@ -577,6 +583,10 @@ export function Connection(ready, options, events) {
   }
 
   function serialize(oids, built, cache) {
+    // Already text or bytes, as src/pg.js sends them
+    if (built.untyped)
+      return built.values
+
     const serializers = cache.serializers || (cache.serializers = oids.map((x, i) => events.serializer(built.oids[i] || x)))
         , values = built.values
         , out = new Array(values.length)
@@ -1392,7 +1402,7 @@ export function Connection(ready, options, events) {
 
   function NotificationResponse(x, start) {
     const { pid, channel, payload } = p.notification(x, start)
-    events.onnotify && guard(events.onnotify, channel, payload, pid)
+    events.onnotify && guard(events.onnotify, channel, payload, pid, connection.backend)
   }
 
   function guard(fn, ...xs) {
@@ -1413,7 +1423,7 @@ export function Connection(ready, options, events) {
       database: options.database
     })
     options.onnotice
-      ? guard(options.onnotice, notice)
+      ? guard(options.onnotice, notice, connection.backend)
       : options.onnotice === false || console.log(notice) // eslint-disable-line
   }
 

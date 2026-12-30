@@ -969,7 +969,8 @@ declare namespace postgres {
   }
 
   interface ReservedSql<TTypes extends Record<string, unknown> = {}> extends ISql<TTypes> {
-    release(): void
+    /** Gives the connection back to the pool; `true` closes it instead, with what still runs on it */
+    release(destroy?: boolean): void
     /** Cancels every query on the reserved connection that hasn't finished, as if `.cancel()` were called on each */
     cancel(): Promise<void>
     /** `using reserved = await sql.reserve()` releases it when it goes out of scope */

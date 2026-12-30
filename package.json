@@ -10,6 +10,10 @@
       "types": "./types/index.d.ts",
       "workerd": "./src/cf.js",
       "default": "./src/index.js"
+    },
+    "./pg": {
+      "types": "./types/pg.d.ts",
+      "default": "./src/pg.js"
     }
   },
   "engines": {
@@ -23,12 +27,15 @@
     "coverage": "node tests/coverage.js",
     "test:types": "cd types && npm install && npm test",
     "test:cf": "sh tests/cf/run.sh",
+    "test:pg": "cd tests/pg && npm install && npm test",
+    "bench:pg": "cd tests/pg && npm install && npm run bench",
     "lint": "eslint --max-warnings 0 src tests",
     "prepublishOnly": "npm run lint"
   },
   "files": [
     "/src/*.js",
     "/types/index.d.ts",
+    "/types/pg.d.ts",
     "/UNLICENSE"
   ],
   "author": "Rasmus Porsager <rasmus@porsager.com> (https://www.porsager.com)",
