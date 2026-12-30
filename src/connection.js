@@ -1202,6 +1202,7 @@ export function Connection(ready, options, events) {
     stream && timers.setImmediate(() => stream.destroy(error))
     item.final && (item.final(error), item.final = null)
     fail(item, error)
+    closing && error.severity === 'FATAL' && socket.end()
   }
 
   function ReadyForQuery(x, start) {
@@ -1501,7 +1502,16 @@ export function Connection(ready, options, events) {
 
   function CopyBothResponse() {
     const item = sent[0]
-    item.stream = new Stream.Duplex({ ...writable(item), read: readable(item) })
+        , { destroy, ...rest } = writable(item)
+    item.stream = new Stream.Duplex({
+      ...rest,
+      read: readable(item),
+      destroy(error, callback) {
+        const open = item.stream
+        destroy(error, callback)
+        open && frames.paused() && unpause()
+      }
+    })
     frames.own(true)
     item.query.resolve(item.stream)
   }
