@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **With `json: true` the keys of `json[]` and `jsonb[]` values are renamed in results too** (#1375). They were sent with renamed keys but came back as they are stored. Without `json: true` nothing changes.
 - **Queries and transactions made while connecting keeps failing wait for the next attempt** (#1409). After two failed attempts they rejected at once with the previous attempt's error until the next attempt was due, also when the server was back. They now wait for the next attempt and get its result. The backoff between attempts is unchanged, and `queue_timeout` bounds the wait.
 - **An `ArrayBuffer` or a `DataView` in `sql([...])` is a single parameter** (#1444). They were taken for a row without columns, so an `in` list with one of them became `(null)` and matched nothing, and a longer list or a values list was a syntax error.
 - **`close()` on a large object resolves once its transaction is committed** (#1443). It resolved when `lo_close` returned, so another connection could still read the old content right after, and a commit that failed, as when the connection was lost, went unreported. `close()` now rejects with that error.

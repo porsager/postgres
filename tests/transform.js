@@ -63,6 +63,24 @@ t('Transform nested json in arrays', async() => {
   return ['aBcD', (await sql`select '[{"a_b":1},{"c_d":2}]'::jsonb as x`)[0].x.map(Object.keys).join('')]
 })
 
+t('Transform json in json[] and jsonb[] columns with json: true', async() => {
+  const sql = postgres({
+    ...options,
+    transform: { ...postgres.camel, json: true }
+  })
+  const [x] = await sql`select array['{"a_b":1}'::json] as json, array['{"c_d":2}'::jsonb] as jsonb`
+  return ['aB cD', Object.keys(x.json[0]) + ' ' + Object.keys(x.jsonb[0])]
+})
+
+t('Keep json keys in json[] and jsonb[] columns without json: true', async() => {
+  const sql = postgres({
+    ...options,
+    transform: postgres.camel
+  })
+  const [x] = await sql`select array['{"a_b":1}'::json] as json, array['{"c_d":2}'::jsonb] as jsonb`
+  return ['a_b c_d', Object.keys(x.json[0]) + ' ' + Object.keys(x.jsonb[0])]
+})
+
 t('Transform json keys ending with an underscore', async() => {
   const sql = postgres({
     ...options,
@@ -274,6 +292,19 @@ t('json: true renames the keys of JSON values sent, and a value read matches aga
   return [
     '{"note":"keepThis","past":[{"zip_code":1}],"street_name":"Main St"} Main St 1',
     [JSON.stringify(home_address), user.homeAddress.streetName, found.length].join(' '),
+    await done()
+  ]
+})
+
+t('json: true gives a jsonb[] value back as it was sent', async() => {
+  const { raw, sql, done } = await jsonTable({ ...postgres.camel, json: true })
+  await raw`alter table test add past_homes jsonb[]`
+  await sql`insert into test ${ sql({ id: 1, pastHomes: [{ zipCode: 1 }, null, { zipCode: 2 }] }) }`
+  const [{ past_homes }] = await raw`select past_homes from test`
+  const [{ pastHomes }] = await sql`select past_homes from test`
+  return [
+    '[{"zip_code":1},null,{"zip_code":2}] [{"zipCode":1},null,{"zipCode":2}]',
+    JSON.stringify(past_homes) + ' ' + JSON.stringify(pastHomes),
     await done()
   ]
 })
