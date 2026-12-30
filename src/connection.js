@@ -1042,6 +1042,7 @@ export function Connection(ready, options, events) {
   }
 
   function received(x, columns) {
+    x.statement && x.statement.seen && !x.statement.name && (columns = recalled(x.statement.seen, columns))
     x.columns = columns
     x.result.columns = shown(x, columns)
     if (x.learn) {
@@ -1049,6 +1050,12 @@ export function Connection(ready, options, events) {
       x.entry && x.entry.owner === x && (x.entry.columns = columns, learned(x.entry, x.statement))
     }
     x.describing && described(x)
+  }
+
+  // Without a name every run is described, the same columns keep the reader compiled for them
+  function recalled(seen, columns) {
+    const last = seen.columns
+    return last && last.length === columns.length && last.every((x, i) => alike(x, columns[i])) ? last : (seen.columns = columns)
   }
 
   function column(name, table, number, type) {
@@ -1601,6 +1608,11 @@ function Exchange(kind, query, lease, write) {
     reject: null,
     cost: undefined
   }
+}
+
+function alike(a, b) {
+  return a.type === b.type && a.name === b.name && a._name === b._name && a.table === b.table && a.number === b.number
+    && a.parser === b.parser && a.decode === b.decode
 }
 
 function dated(oid) {

@@ -459,6 +459,26 @@ t('Stale prepared statement is not retried after the transaction it was pipeline
   return ['BEGIN,INSERT,0A000,ROLLBACK,1:2', [...results, ...rows].join()]
 })
 
+t('Queries without a name keep their columns until these change', async() => {
+  const sql = postgres({ ...options, prepare: false, max: 1 })
+      , read = () => sql`select * from test where ${ 1 }::int = 1`
+
+  await sql`create table test(x text)`
+  await sql`insert into test values ('1')`
+
+  const { columns } = await read()
+  for (let i = 0; i < 20; i++)
+    await read()
+
+  const same = (await read()).columns === columns
+  await sql`alter table test alter x type int using x::int`
+  const [typed] = await read()
+  await sql`alter table test rename x to y`
+  const [renamed] = await read()
+
+  return ['true{"x":1}{"y":1}', same + JSON.stringify(typed) + JSON.stringify(renamed), await sql`drop table test`, await sql.end()]
+})
+
 t('prepare: false describes every time, so a changed column type is seen at once, as in v3', async() => {
   const sql = postgres({ ...options, prepare: false, max: 1 })
   const insert = x => sql`insert into test values (${ x }) returning x::text as x`
