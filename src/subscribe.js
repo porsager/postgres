@@ -124,6 +124,7 @@ export default function Subscribe(postgres, options) {
     current = Stream(stream)
     state.pid = query.state && query.state.pid
     state.secret = query.state && query.state.secret
+    ended && current.finish()
     return current
   }
 
