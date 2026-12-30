@@ -48,7 +48,7 @@ export { PostgresError }
 function Postgres(a, b) {
   const options = parseOptions(a, b)
       , types = options.shared_types || Types(options)
-      , pool = Pool(options, types)
+      , pool = Pool(options, types, options.onconnect && ((send, c) => options.onconnect(bound(send, c))))
       , subscribe = options.no_subscribe || Subscribe(Postgres, { ...options, shared_types: types })
       , listener = Listen(options)
 
@@ -187,13 +187,19 @@ function Postgres(a, b) {
   function reserve() {
     const handle = {}
     return cancellable(pool.lease('reserve', handle).then(lease => {
-      const reserved = Sql(Object.assign(q => lease.send(q), { cancel: pool.cancel }))
-      reserved.release = () => lease.release()
+      const reserved = bound(q => lease.send(q), lease.connection)
+      reserved.release = destroy => lease.release(destroy === true)
       reserved.cancel = () => lease.cancel()
       Symbol.dispose && (reserved[Symbol.dispose] = reserved.release)
       Symbol.asyncDispose && (reserved[Symbol.asyncDispose] = async() => reserved.release())
       return reserved
     }, chained), handle)
+  }
+
+  function bound(send, connection) {
+    const sql = Sql(Object.assign(send, { cancel: pool.cancel }))
+    sql.state = connection.backend
+    return sql
   }
 
   function cancellable(promise, handle) {
@@ -590,6 +596,7 @@ function parseOptions(a, b) {
     onnotice        : o.onnotice,
     onnotify        : o.onnotify,
     onclose         : o.onclose,
+    onconnect       : o.onconnect,
     onparameter     : o.onparameter,
     socket          : o.socket,
     onread          : o.onread !== false,

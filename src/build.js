@@ -45,7 +45,8 @@ export function build(query, options) {
   if (values.length >= 65534)
     throw Errors.generic('MAX_PARAMETERS_EXCEEDED', 'Max number of parameters (65534) exceeded')
 
-  return { strings: query.strings, dynamic: o.dynamic, text, values, oids }
+  const untyped = !!query.options.untyped
+  return { strings: query.strings, dynamic: o.dynamic, untyped, text, values, oids: untyped ? [] : oids }
 }
 
 function stringify(q, o) {

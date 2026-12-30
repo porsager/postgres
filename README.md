@@ -80,6 +80,7 @@ const postgres = require('postgres').default
 ## Table of Contents
 
 * [Upgrading from v3](#upgrading-from-v3)
+* [Migrating from node-postgres](#migrating-from-node-postgres)
 * [Connection](#connection)
 * [Queries](#queries)
 * [Building queries](#building-queries)
@@ -1753,9 +1754,9 @@ await reserved`select * from users`
 await reserved.release()
 ```
 
-### `reserved.release()`
+### `reserved.release([destroy])`
 
-Once you have finished with the reserved connection, call `release` to add it back to the pool. `using reserved = await sql.reserve()` releases it when it goes out of scope.
+Once you have finished with the reserved connection, call `release` to add it back to the pool. `using reserved = await sql.reserve()` releases it when it goes out of scope. `release(true)` closes the connection instead, for example when its session settings should not be reused.
 
 ## Tracing
 
@@ -2166,6 +2167,60 @@ If it returns no columns, or the time zone is `UTC` and so is your Node.js proce
 - **TypeScript.** The types are an ES module with a default export and named types: `import postgres, { type Sql } from 'postgres'`.
 
 The [changelog](./CHANGELOG.md) has every change, with the smaller ones about connections and errors.
+
+## Migrating from node-postgres
+
+`postgres/pg` has the promise API of [`pg`](https://node-postgres.com), so an application can move to Postgres.js by changing one import, and then use `sql` where it wants.
+
+```js
+// import { Pool } from 'pg'
+import { Pool } from 'postgres/pg'
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL })
+
+const { rows } = await pool.query('select * from users where id = $1', [id])
+
+const client = await pool.connect()
+try {
+  await client.query('begin')
+  await client.query({ name: 'rename', text: 'update users set name = $1 where id = $2', values: [name, id] })
+  await client.query('commit')
+} catch (error) {
+  await client.query('rollback')
+  throw error
+} finally {
+  client.release()
+}
+```
+
+It exports `Pool`, `Client`, `types`, `defaults`, `DatabaseError`, `escapeIdentifier` and `escapeLiteral`. Results, errors, parameters and parsed values are the ones of `pg`, and not the ones of `sql`: a `date` is a `Date` in local time, for example.
+
+The defaults are also the ones of `pg`: only a query with a `name` is prepared, and a connection runs one query at a time. Two options make it faster:
+
+```js
+const pool = new Pool({
+  pipeline : true, // As in pg, send queries without waiting for the ones before
+  prepare  : true  // Only here, prepare every query that has parameters
+})
+```
+
+### Options
+
+The options of `pg` work with the same names, in the object, in the connection string or as `PG*` environment variables. These have no equivalent, and give one `POSTGRES_PG_IGNORED` warning at startup when they are used:
+
+`Client`, `Promise`, `binary`, `client_encoding` (always UTF8), `connection`, `log`, `maxUses`, `replication`, `scramMaxIterations`, `verify`
+
+### Differences
+
+- Callbacks are not supported and throw a `TypeError`. A library that calls `pg` with callbacks, as Knex and Sequelize do, will not work.
+- Query objects (`pg-cursor`, `pg-query-stream`), `pg.native`, `pg.Query`, `TypeOverrides` and `client.setTypeParser` are missing. Use the `types` option, or `sql` with `.cursor()`.
+- `result.fields` has no `dataTypeSize` and `dataTypeModifier`.
+- An `error` event without a listener doesn't end the process.
+- `pool.query('begin')` is refused when the pool has more than one connection, use `pool.connect()`.
+- `acquire` and `release` are emitted only for `pool.connect()`.
+- A connection stays in the pool after a query on it fails.
+- With `pipeline: true` also `pool.query` shares connections between queries.
+- Without `connectionTimeoutMillis` a connection attempt ends after the 30 seconds of `connect_timeout`, `pg` waits forever.
 
 ## Migration tools
 

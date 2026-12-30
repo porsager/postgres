@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node diff.js && node fuzz.js",
+    "bench": "node bench.js"
+  },
+  "devDependencies": {
+    "pg": "8.23.1"
+  }
+}

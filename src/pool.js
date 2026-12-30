@@ -9,7 +9,7 @@ const begins = /\bbegin\b/i
     , starts = /\bstart\b/gi
     , transaction = /^transaction\b/i
 
-export function Pool(options, types) {
+export function Pool(options, types, onconnect) {
   const { setTimeout, clearTimeout, now } = options.timers
       , statements = Statements(options.scheduler)
       , connections = new Set()
@@ -407,8 +407,27 @@ export function Pool(options, types) {
     lifetime(c)
     listened(channels.pool) && event('open', c)
     typesLoaded || !eager || (typesLoading ? (c.loading = true) : loadTypes(c))
+    if (onconnect && !c.loading)
+      return connected(c)
+
     c.loading || c.typing || (eager && typesLoading) || recovered()
     drain()
+  }
+
+  // The queries onconnect makes go first, the pool uses the connection once it resolves
+  function connected(c) {
+    c.loading = true
+    new Promise(resolve => resolve(onconnect(q => query(q, { connection: c, released: false }), c))).then(() => {
+      if (c.closed)
+        return
+
+      c.loading = false
+      recovered()
+      drain()
+    }, error => {
+      c.failure = error
+      c.destroy()
+    })
   }
 
   function recovered() {
@@ -643,7 +662,7 @@ export function Pool(options, types) {
 
   function onclose(c, error) {
     connections.delete(c) && list.splice(list.indexOf(c), 1)
-    ;(c.loading || c.typing) && !signal.aborted && attempted(copy(error))
+    ;(c.loading || c.typing) && !signal.aborted && attempted(c.failure || copy(error))
     paused.delete(c)
     ending || replacing.push((c.index + 1) % (options.path ? 1 : options.host.length))
     replacing.length > options.max && replacing.shift()
@@ -655,7 +674,7 @@ export function Pool(options, types) {
       : error.code === 'CONNECTION_DESTROYED' ? Errors.connection('CONNECTION_CLOSED', options, c.host, c.port)
       : error
     )
-    options.onclose && options.onclose(c.id, error)
+    options.onclose && options.onclose(c.id, error, c.backend)
     listened(channels.pool) && event('close', c, { error })
     connections.size === 0 && opening === 0 && statements.clear()
     drain()
@@ -723,7 +742,7 @@ export function Pool(options, types) {
       cancel() {
         return Promise.all([...queries].filter(y => !y.settled).map(cancel)).then(noop)
       },
-      release() {
+      release(destroy) {
         if (released)
           return
         x.released = released = true
@@ -732,6 +751,11 @@ export function Pool(options, types) {
         listened(channels.pool) && event('release', c, { kind: job.kind })
         if (c.closed)
           return
+
+        if (destroy) {
+          inflight(c) ? c.destroy() : c.close()
+          return
+        }
 
         if (inflight(c))
           return (c.releasing = true)

@@ -17,7 +17,9 @@
   },
   "files": [
     "index.d.ts",
+    "pg.d.ts",
     "test.ts",
+    "pg.test.ts",
     "issues.ts"
   ]
 }
