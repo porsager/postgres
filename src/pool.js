@@ -590,7 +590,7 @@ export function Pool(options, types) {
     if (inflight(c) || c.lease)
       return
 
-    options.unref_sockets && !c.loading && waiting.length === 0 && c.unref()
+    options.unref_sockets && !c.loading && !c.closing && waiting.length === 0 && c.unref()
     if (!options.idle_timeout)
       return
 
@@ -804,7 +804,7 @@ export function Pool(options, types) {
       return
 
     if (waiting.length === 0)
-      connections.forEach(c => inflight(c) === 0 && !c.lease && c.close())
+      connections.forEach(c => inflight(c) === 0 && !c.lease && (hold(c), c.close()))
 
     if (connections.size === 0 && opening === 0 && waiting.length) {
       const error = gone('CONNECTION_ENDED')
@@ -835,7 +835,7 @@ export function Pool(options, types) {
     used = false
     return Promise.all([...connections].map(c => c.lease
       ? new Promise(r => (c.retiring = true, (c.retired || (c.retired = [])).push(r)))
-      : c.close()
+      : (hold(c), c.close())
     ))
   }
 }

@@ -1257,6 +1257,22 @@ t('unref_sockets lets the process exit while connections are idle', { timeout: 2
   return ['done true false', unref.out + ' ' + unref.exited + ' ' + kept.exited]
 })
 
+t('sql.end() and sql.close() resolve before the process exits with unref_sockets', { timeout: 20 }, async() => {
+  const script = (...lines) => [
+    'const postgres = (await import(' + JSON.stringify(new URL('../src/index.js', import.meta.url).href) + ')).default',
+    'const sql = postgres(' + JSON.stringify({ ...options, unref_sockets: true }) + ')',
+    'await sql`select 1`',
+    ...lines,
+    'console.log("done")'
+  ].join('\n')
+  const xs = await Promise.all([
+    exits(script('await sql.end()')),
+    exits(script('await sql.close()')),
+    exits(script('sql`select pg_sleep(0.2)`.execute()', 'await new Promise(r => setTimeout(r, 50))', 'await sql.close()'))
+  ])
+  return ['done true,done true,done true', xs.map(x => x.out + ' ' + x.exited).join()]
+})
+
 t('The process exits after the last unlisten and stays while listening (#1022, #1298)', { timeout: 20 }, async() => {
   const script = unlisten => [
     'const postgres = (await import(' + JSON.stringify(new URL('../src/index.js', import.meta.url).href) + ')).default',
