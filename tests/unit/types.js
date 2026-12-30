@@ -205,6 +205,15 @@ t('Parse built-in arrays without a fetch', async() => [
   ].map(show).join('|')
 ])
 
+t('Built-in multirange arrays keep their elements and nulls without a fetch', async() => [
+  '[string:{[1,3),[6,9)},null]|[string:C,null]|true',
+  [
+    show(parse(6150, '{"{[1,3),[6,9)}",NULL}')),
+    show(parse(4192, '{C,NULL}')),
+    [3644, 6150, 6151, 6152, 6153, 6155, 6157].every(oid => types.known(oid))
+  ].join('|')
+])
+
 t('An array value that ends early is parsed without hanging', async() => [
   '[string:a]|[]|[[string:1]]',
   [
