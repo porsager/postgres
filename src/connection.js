@@ -456,6 +456,7 @@ export function Connection(ready, options, events) {
       x.columns = b ? b.columns : current.columns
       x.formats = b ? b.formats : null
       x.values = serialize(current.oids, built, current)
+      current.columns || p.describe(out, 'S', name)
       return run(x, name)
     }
 
@@ -1010,12 +1011,7 @@ export function Connection(ready, options, events) {
   }
 
   function BindComplete() {
-    const x = sent[0]
-    x.bound = true
-    if (!x.columns && x.entry) {
-      x.columns = x.entry.columns
-      x.result.columns = shown(x, x.columns)
-    }
+    sent[0].bound = true
   }
 
   function ParameterDescription(x, start) {

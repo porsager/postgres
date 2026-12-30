@@ -643,6 +643,23 @@ t('A statement name the server already has on a connection is prepared under a n
   return ['3 4', x + ' ' + y, await sql.end()]
 })
 
+t('Queries sent behind one whose statement name the server already has read their rows', { timeout: 5 }, async() => {
+  const sql = postgres({ ...options, max: 2, prepare: true })
+  const one = await sql.reserve()
+  const two = await sql.reserve()
+  const behind = async query => {
+    const { statement } = await query(one, 1)
+    await two.unsafe('prepare "' + statement.name + '" as ' + statement.string)
+    const [, ...xs] = await Promise.all([2, 3, 4].map(i => query(two, i).then(([{ x }]) => x, e => e.message)))
+    return xs.join()
+  }
+  const typed = await behind((sql, i) => sql`select ${ sql.typed(i, 23) }::int as x`)
+  const bare = await behind(sql => sql`select 5 as x`)
+  one.release()
+  two.release()
+  return ['3,4 5,5', typed + ' ' + bare, await sql.end()]
+})
+
 t('Statements past the connection and pool limits are closed and prepared again when used', { timeout: 30 }, async() => {
   const sql = postgres({ ...options, max: 1, prepare: true })
       , run = i => sql.unsafe('select $1::int + ' + i + ' as x', [1], { prepare: true })
