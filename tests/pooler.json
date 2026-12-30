@@ -6,6 +6,7 @@
     "connection.js: connection parameters",
     "connection.js: Unix socket",
     "errors.js: throws correct error when authentication fails",
+    "connection.js: Login using scram-sha-256 prepares the password as Postgres does",
     "connection.js: Queries keep working after the backend dies under a burst of pipelined writes (#1250)",
     "connection.js: A cancel request on a TLS connection is sent over TLS",
     "connection.js: With several hosts every new connection tries the first host first, as in v3",

@@ -310,7 +310,7 @@ function Auth({ user, pass, binding = 'prefer', require = null, socket }) {
       : type === 3 ? p.Password(await password())
       : type === 5 ? p.Password('md5' + md5(Buffer.concat([Buffer.from(md5(await password() + user)), x.subarray(9, 13)])))
       : type === 10 ? start(x)
-      : type === 11 ? proceed(x, await password())
+      : type === 11 ? proceed(x, saslprep(await password()))
       : type === 12 ? finish(x)
       : unsupported(type)
   }
@@ -386,6 +386,28 @@ function Auth({ user, pass, binding = 'prefer', require = null, socket }) {
   function password() {
     return Promise.resolve(typeof pass === 'function' ? pass() : pass)
   }
+}
+
+// Characters SASLprep always accepts. If it refuses one, such as most emoji, Postgres uses the password as given.
+const prepares = new RegExp('^[' + [
+  ' -~\\xa1-\\u0220\\u0222-\\u0233\\u0250-\\u02ad\\u0300-\\u033f\\ufb00-\\ufb06',                             // Latin
+  '\\u0384-\\u038a\\u038e-\\u03a1\\u03a3-\\u03ce\\u0400-\\u0486\\u0488-\\u04ce\\u04d0-\\u04f5\\u04f8\\u04f9', // Greek and Cyrillic
+  '\\u1e00-\\u1e9b\\u1ea0-\\u1ef9\\u2010-\\u2027\\u2030-\\u2052\\u20a0-\\u20b1',                              // More Latin, punctuation and currency
+  '\\u2100-\\u2134\\u2139\\u213a\\u2153-\\u2183\\u2190-\\u23ce\\u2460-\\u24fe\\u2500-\\u2613\\u2619-\\u267d', // Symbols
+  '\\u270c-\\u2727\\u2729-\\u274b\\u2761-\\u2794\\u3001-\\u303f',                                             // More symbols
+  '\\u3041-\\u3096\\u3099-\\u30ff\\u4e00-\\u9fa5\\uac00-\\ud7a3\\uff01-\\uffbe'                               // Kana, Han, Hangul and full width
+].join('') + ']+$')
+
+// SCRAM hashes the SASLprep form of the password (RFC 5802 2.2, RFC 4013)
+function saslprep(x) {
+  if (typeof x !== 'string')
+    return x
+
+  const mapped = x
+    .replace(/[\xa0\u1680\u2000-\u200b\u202f\u205f\u3000]/g, ' ')
+    .replace(/[\xad\u034f\u1806\u180b-\u180d\u200c\u200d\u2060\ufe00-\ufe0f\ufeff]/g, '')
+
+  return prepares.test(mapped) ? mapped.normalize('NFKC') : x
 }
 
 function unbound(reason) {
