@@ -62,6 +62,7 @@
     "listen.js: A listener that throws keeps its connection and gets the next notification",
     "prepared.js: A late 26000 does not make the connection forget a statement prepared again behind it",
     "prepared.js: A statement name the server already has on a connection is prepared under a new name (#960)",
+    "prepared.js: Queries sent behind one whose statement name the server already has read their rows",
     "prepared.js: Statements past the connection and pool limits are closed and prepared again when used"
   ],
   "prepared": [
