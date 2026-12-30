@@ -290,6 +290,221 @@ t('subscribe with a persistent slot delivers a failed transaction again', { time
   return ['a,a,b not yet', seen.join() + ' ' + errors.join(), await done('postgresjs_retry')]
 })
 
+t('subscribe with a persistent slot delivers a change again that a type parser failed to read', { timeout: 10 }, async() => {
+  const { sql, done } = await replicating('postgresjs_parse')
+      , seen = []
+      , errors = []
+  let fails = 1
+
+  const sub = postgres({
+    database: 'postgres_js_test',
+    publications: 'alltables',
+    slot: 'postgresjs_parse',
+    types: {
+      text: {
+        to: 25,
+        from: [25],
+        serialize: x => x,
+        parse: x => {
+          if (x === 'b' && fails-- > 0)
+            throw new Error('not yet')
+          return x
+        }
+      }
+    }
+  })
+
+  try {
+    await sub.subscribe('insert:test', row => seen.push(row.name), () => {}, error => errors.push(error.message))
+    await sql`insert into test (name) values ('a')`
+    await until(() => seen.length === 1)
+    await sql`insert into test (name) values ('b')`
+    await sql`insert into test (name) values ('c')`
+    await until(() => seen.includes('c'))
+    await delay(50)
+  } finally {
+    await sub.end()
+    await done('postgresjs_parse')
+  }
+  return ['a,b,c not yet', seen.join() + ' ' + errors.join()]
+})
+
+t('subscribe reports a change that a transform failed to read and goes on with the next', { timeout: 10 }, async() => {
+  const { sql, done } = await replicating()
+      , seen = []
+      , errors = []
+      , sub = postgres({
+        database: 'postgres_js_test',
+        publications: 'alltables',
+        transform: { row: { from: row => ({ name: row.name.toUpperCase() }) } }
+      })
+
+  try {
+    await sub.subscribe('insert:test', row => seen.push(row.name), () => {}, error => errors.push(error.name))
+    await sql`insert into test (name) values ('a'), (null), ('c')`
+    await until(() => seen.includes('C'))
+  } finally {
+    await sub.end()
+    await done()
+  }
+  return ['A,C TypeError', seen.join() + ' ' + errors.join()]
+})
+
+t('subscribe with a persistent slot goes on after a change it fails to read that no subscriber gets', { timeout: 10 }, async() => {
+  const { sql, done } = await replicating('postgresjs_other')
+      , seen = []
+      , errors = []
+      , sub = postgres({
+        database: 'postgres_js_test',
+        publications: 'alltables',
+        slot: 'postgresjs_other',
+        transform: { row: { from: row => ({ name: row.name.toUpperCase() }) } }
+      })
+
+  try {
+    await sql`create table test_other (name text)`
+    await sub.subscribe('insert:test', row => seen.push(row.name), () => {}, error => errors.push(error.name))
+    await sql`insert into test (name) values ('a')`
+    await sub.subscribe('test_other=1', () => seen.push('other'))
+    await sql`insert into test_other (name) values (null)`
+    await sql`insert into test (name) values ('b')`
+    await until(() => seen.includes('B'))
+    await delay(50)
+  } finally {
+    await sub.end()
+    await sql`drop table if exists test_other`
+    await done('postgresjs_other')
+  }
+  return ['A,B ', seen.join() + ' ' + errors.join()]
+})
+
+t('subscribe with a persistent slot goes on when a column transform fails and no subscriber gets the change', { timeout: 10 }, async() => {
+  const { sql, done } = await replicating('postgresjs_column')
+      , seen = []
+      , errors = []
+      , sub = postgres({
+        database: 'postgres_js_test',
+        publications: 'alltables',
+        slot: 'postgresjs_column',
+        transform: {
+          column: {
+            from: x => {
+              if (x === 'edge')
+                throw new Error('column')
+              return x
+            }
+          }
+        }
+      })
+
+  try {
+    await sql`create table test_other (edge text)`
+    await sql`insert into test (name) values ('a')`
+    await sub.subscribe('test_other=1', () => seen.push('other'))
+    await sub.subscribe('delete', (row, { relation }) => seen.push(relation.table), () => {}, error => errors.push(error.message))
+    await sql`insert into test_other (edge) values ('b')`
+    await sql`alter table test_other add primary key (edge)`
+    await sql`truncate test_other`
+    await sql`delete from test`
+    await until(() => seen.length === 1)
+    await delay(50)
+  } finally {
+    await sub.end()
+    await sql`drop table if exists test_other`
+    await done('postgresjs_column')
+  }
+  return ['test ', seen.join() + ' ' + errors.join()]
+})
+
+t('subscribe reads the columns of a table again after a column transform failed', { timeout: 10 }, async() => {
+  const { sql, done } = await replicating()
+      , seen = []
+  let fails = 2
+
+  const sub = postgres({
+    database: 'postgres_js_test',
+    publications: 'alltables',
+    transform: {
+      column: {
+        from: x => {
+          if (x === 'name' && fails-- > 0)
+            throw new Error('not yet')
+          return x
+        }
+      }
+    }
+  })
+
+  try {
+    await sub.subscribe('insert:test', row => seen.push(row.name), () => {}, error => seen.push(error.message))
+    await sql`insert into test (name) values ('a'), ('b'), ('c')`
+    await until(() => seen.includes('c'))
+  } finally {
+    await sub.end()
+    await done()
+  }
+  return ['not yet,b,c', seen.join()]
+})
+
+t('subscribe reads the columns of a truncated table again after a column transform failed', { timeout: 10 }, async() => {
+  const { sql, done } = await replicating()
+      , seen = []
+  let fails = 2
+
+  const sub = postgres({
+    database: 'postgres_js_test',
+    publications: 'alltables',
+    transform: {
+      column: {
+        from: x => {
+          if (x === 'name' && fails-- > 0)
+            throw new Error('not yet')
+          return x.toUpperCase()
+        }
+      }
+    }
+  })
+
+  try {
+    await sub.subscribe(
+      'truncate:test',
+      (_, { relation }) => seen.push(relation.columns.map(x => x.name).join(' ')),
+      () => {},
+      error => seen.push(error.message)
+    )
+    await sql`truncate test`
+    await sql`truncate test`
+    await until(() => seen.length === 2)
+  } finally {
+    await sub.end()
+    await done()
+  }
+  return ['not yet,ID NAME', seen.join()]
+})
+
+t('subscribe with a persistent slot delivers a failed transaction again when more changes wait to be read', { timeout: 10 }, async() => {
+  const { sql, done, replica } = await replicating('postgresjs_paused')
+      , seen = new Set()
+      , errors = []
+      , sub = replica()
+  let fails = 3
+
+  try {
+    await sub.subscribe('insert:test', async({ id }) => {
+      id === 1 && await delay(50)
+      if (id === 2 && fails-- > 0)
+        throw new Error('not yet')
+      seen.add(id)
+    }, () => {}, error => errors.push(error.message))
+    await sql`insert into test (name) select repeat('x', 8000) from generate_series(1, 2000)`
+    await until(() => seen.size === 2000)
+  } finally {
+    await Promise.race([sub.end(), delay(1000)])
+    await done('postgresjs_paused')
+  }
+  return ['2000 not yet,not yet,not yet', seen.size + ' ' + errors.join()]
+})
+
 t('subscribe confirms the slot only as far as handlers have finished', { timeout: 10 }, async() => {
   const { sql, done, replica } = await replicating('postgresjs_confirm')
       , sub = replica()

@@ -3,6 +3,7 @@ import { own } from './connection.js'
 const noop = () => {}
     , statusInterval = 10000
     , epoch = BigInt(Date.UTC(2000, 0, 1)) * 1000n
+    , commands = { 68: 'delete', 73: 'insert', 85: 'update' }
 
 const lsnToString = x => (x >> 32n).toString(16).toUpperCase() + '/' + (x & 0xFFFFFFFFn).toString(16).toUpperCase()
 
@@ -123,11 +124,13 @@ export default function Subscribe(postgres, options) {
     current = Stream(stream)
     state.pid = query.state && query.state.pid
     state.secret = query.state && query.state.secret
+    ended && current.finish()
     return current
   }
 
   function Stream(stream) {
     const relations = {}
+        , unnamed = new WeakSet()
     let acked = 0n
       , received = 0n
       , transaction = null
@@ -150,11 +153,54 @@ export default function Subscribe(postgres, options) {
     function data(x) {
       if (x[0] === 0x77) {
         received = max(received, x.readBigUInt64BE(9))
-        parse(x.subarray(25), relations, sql.options.parsers, message, options.transform)
+        change(x.subarray(25))
       } else if (x[0] === 0x6b) {
         received = max(received, x.readBigUInt64BE(1))
         idle() && (acked = max(acked, received))
         x[17] && status()
+      }
+    }
+
+    function change(x) {
+      if (failed || stopped)
+        return
+
+      const id = x.readUInt32BE(1)
+          , command = commands[x[0]]
+      let read = false
+
+      if (command && !named(relations[id], command))
+        return
+
+      try {
+        parse(x, relations, sql.options.parsers, (kind, row, info) => {
+          read = true
+          ;(!info || named(info.relation, info.command)) && message(kind, row, info)
+        }, options.transform)
+      } catch (error) {
+        if (read)
+          throw error
+
+        return listened(relations[id], command) && fail(error)
+      }
+
+      if (x[0] === 82 && options.transform.column.from) {
+        unnamed.add(relations[id])
+        named(relations[id])
+      }
+    }
+
+    function named(relation, command) {
+      if (!unnamed.has(relation))
+        return true
+
+      try {
+        relation.columns
+          .map(x => options.transform.column.from(x.name))
+          .forEach((x, i) => relation.columns[i].name = x)
+        return unnamed.delete(relation)
+      } catch (error) {
+        command && listened(relation, command) && fail(error)
       }
     }
 
@@ -294,6 +340,18 @@ export default function Subscribe(postgres, options) {
     }
   }
 
+  function listened({ schema, table, keys }, command) {
+    const path = ':' + schema + '.' + table
+        , keyed = keys.length && command !== 'truncate'
+
+    return [...subscribers.keys()].some(event => {
+      const [name] = event.split(':', 1)
+          , rest = event.slice(name.length)
+
+      return (name === '*' || name === command) && (!rest || rest === path || (keyed && rest.startsWith(path + '=')))
+    })
+  }
+
   function report(error, subscriber) {
     const handlers = subscriber
       ? [subscriber.onerror]
@@ -332,9 +390,7 @@ function parse(x, relations, parsers, message, transform) {
     while (i < x.length) {
       column = r.columns[columnIndex++] = {
         key: x[i++],
-        name: transform.column.from
-          ? transform.column.from(x.toString('utf8', i, i = x.indexOf(0, i)))
-          : x.toString('utf8', i, i = x.indexOf(0, i)),
+        name: x.toString('utf8', i, i = x.indexOf(0, i)),
         type: x.readUInt32BE(i += 1),
         parser: parsers[x.readUInt32BE(i)],
         atttypmod: x.readUInt32BE(i += 4)
