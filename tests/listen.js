@@ -518,6 +518,17 @@ t('A listener that throws keeps its connection and gets the next notification', 
   return ['1 throw,after', onlisten + ' ' + got.join(), await sql.end()]
 })
 
+t('A listener that throws does not keep a notification from the other listeners', async() => {
+  const sql = postgres(options)
+  const got = []
+  await sql.listen('throwing_first', () => { throw new Error('listener throws') })
+  await sql.listen('throwing_first', x => got.push(x))
+  await sql.notify('throwing_first', 'a')
+  await sql.notify('throwing_first', 'b')
+  await delay(200)
+  return ['a,b', got.join(), await sql.end()]
+})
+
 t('unlisten after end resolves without a query', async() => {
   const sql = postgres(options)
   const { unlisten } = await sql.listen('after_end', () => {})

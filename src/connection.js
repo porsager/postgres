@@ -1395,14 +1395,6 @@ export function Connection(ready, options, events) {
     events.onnotify && guard(events.onnotify, channel, payload, pid)
   }
 
-  function guard(fn, ...xs) {
-    try {
-      fn(...xs)
-    } catch (error) {
-      noop(error)
-    }
-  }
-
   function NoticeResponse(x, start, end) {
     const notice = p.error(x, start, end)
     listened(channels.notice) && channels.notice.publish({
@@ -1524,6 +1516,14 @@ export function Connection(ready, options, events) {
     const item = sent[0]
     item.stream && item.stream.push(null)
     item.stream = null
+  }
+}
+
+export function guard(fn, ...xs) {
+  try {
+    fn(...xs)
+  } catch (error) {
+    noop(error)
   }
 }
 

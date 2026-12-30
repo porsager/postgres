@@ -18,6 +18,7 @@ import {
 import { Identifier, Builder, escapeIdentifier } from './build.js'
 import { Query, CLOSE, chained } from './query.js'
 import { Pool, delay } from './pool.js'
+import { guard } from './connection.js'
 import { Errors, PostgresError } from './errors.js'
 import Subscribe from './subscribe.js'
 import largeObject from './large.js'
@@ -420,7 +421,7 @@ function Listen(options) {
         channels.forEach((channel, name) => channel.pending || channel.timer || relisten(channel, name))
       },
       onnotify(channel, payload) {
-        channels.has(channel) && [...channels.get(channel).listeners].forEach(l => l.fn(payload))
+        channels.has(channel) && [...channels.get(channel).listeners].forEach(l => guard(l.fn, payload))
       }
     }))
   }
