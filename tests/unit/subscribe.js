@@ -48,6 +48,30 @@ t('A subscribe waiting for the reconnect settles when the connection closes duri
   return ['true,true,0', !!waiting + ',' + settled + ',' + clock.pending]
 })
 
+t('sql.end() during a reconnect ends the stream it opens', async() => {
+  const { clock, server, subscribe } = setup()
+  await subscribe('*', () => {}, () => {}, () => {})
+  let open
+    , ended = false
+  server.query = () => {
+    const query = online()
+    query.writable = () => new Promise(r => open = r)
+    return query
+  }
+  server.onclose()
+  await clock.run(10)
+  await subscribe.sql.end()
+  const stream = Object.assign(new EventEmitter(), {
+    destroyed: false,
+    writable: false,
+    end: () => (ended = true, stream.emit('close'))
+  })
+  open(stream)
+  await new Promise(setImmediate)
+
+  return [true, ended]
+})
+
 function setup() {
   const clock = Clock()
       , server = { query: online, onclose: null }
