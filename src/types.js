@@ -595,12 +595,14 @@ function rename(x, fn) {
   return out
 }
 
-function createJsonTransform(fn) {
-  jsonTransform.keys = true
+export function createJsonTransform(fn, arrays) {
+  jsonTransform.keys = fn
   return jsonTransform
 
   function jsonTransform(x, column) {
-    if (typeof x !== 'object' || x === null || (column.type !== 114 && column.type !== 3802))
+    if (typeof x !== 'object' || x === null || !(
+      column.type === 114 || column.type === 3802 || arrays && (column.type === 199 || column.type === 3807)
+    ))
       return x
     if (Array.isArray(x))
       return x.map(v => jsonTransform(v, column))
