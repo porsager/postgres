@@ -1,5 +1,5 @@
 import { t } from './test.js'
-import { postgres, options } from './setup.js'
+import { postgres, sql, options } from './setup.js'
 
 t('Transform undefined', async() => {
   const sql = postgres({ ...options, transform: { undefined: null } })
@@ -337,4 +337,25 @@ t('transform(false) works in a transaction and on a reserved connection', async(
       , [own] = await query(reserved)
   reserved.release()
   return ['{"json_value":{"snake_key":1}} {"json_value":{"snake_key":1}}', JSON.stringify(begun) + ' ' + JSON.stringify(own), await sql.end()]
+})
+
+t('Array types, domains and types given by name are found with a column, value or row transform', async() => {
+  await sql`create type test_mood as enum ('ok', 'sad')`
+  await sql`create domain test_count as int`
+  const xs = []
+  for (const transform of [postgres.pascal, { value: x => 'app:' + x }, { row: x => Object.values(x) }]) {
+    const read = async types => {
+      const sql = postgres({ ...options, transform, types })
+      const [row] = await sql`select '{ok,sad}'::test_mood[] as a, '{1,2}'::test_count[] as b`
+      await sql.end()
+      return Object.values(row).map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')
+    }
+    xs.push(await read(), await read({ mood: { to: 'test_mood', from: ['test_mood'], serialize: String, parse: x => x.toUpperCase() } }))
+  }
+  await sql`drop type test_mood`
+  await sql`drop domain test_count`
+  return [
+    '["ok","sad"] [1,2]|["OK","SAD"] [1,2]|app:ok,sad app:1,2|app:OK,SAD app:1,2|["ok","sad"] [1,2]|["OK","SAD"] [1,2]',
+    xs.join('|')
+  ]
 })
