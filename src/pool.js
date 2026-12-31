@@ -486,7 +486,7 @@ export function Pool(options, types) {
 
   function runner(c, typing) {
     return text => new Promise((resolve, reject) => {
-      const q = new Query([text], [], Object.assign(() => {}, { options }), { simple: true })
+      const q = new Query([text], [], Object.assign(() => {}, { options }), { simple: true }).transform(false)
       q.executed = true
       q.watch(resolve, reject)
       typing && (c.typing = q)
