@@ -396,11 +396,14 @@ function Listen(options) {
     end: () => {
       release()
       channels.forEach(channel => channel.timer && options.timers.clearTimeout(channel.timer))
-      return closing || (sql ? (closing = sql.end({ timeout: 0 })) : Promise.resolve())
+      return closing || (closing = sql ? sql.end({ timeout: 0 }) : Promise.resolve())
     }
   }
 
   function connection() {
+    if (closing && !sql)
+      throw Errors.connection('CONNECTION_ENDED', options, options.host[0], options.port[0])
+
     return sql || (sql = Postgres({
       ...options,
       query_timeout: 0,
