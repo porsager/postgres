@@ -524,3 +524,12 @@ t('unlisten after end resolves without a query', async() => {
   await sql.end()
   return ['done', await unlisten().then(() => 'done')]
 })
+
+t('listen after end rejects with CONNECTION_ENDED', async() => {
+  const sql = postgres(options)
+  await sql`select 1`
+  await sql.end()
+  const code = await sql.listen('after_end', () => {}).then(() => 'listening', e => e.code)
+  await sql.end()
+  return ['CONNECTION_ENDED', code]
+})
