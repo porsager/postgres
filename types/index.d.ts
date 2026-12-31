@@ -573,7 +573,8 @@ declare namespace postgres {
     | bigint
     | string
     | Date
-    | Uint8Array
+    | ArrayBuffer
+    | ArrayBufferView
 
   type SerializableParameter<T = never> =
     | T

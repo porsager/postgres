@@ -64,6 +64,13 @@ async function queries() {
   const big = await sql`select ${ sql.typed.bigint(10n) } as x`
   big[0].x
 
+  const buffer = new ArrayBuffer(8)
+  const view = new DataView(buffer, 2, 4)
+  await sql`select ${ buffer }::bytea, ${ view }::bytea`
+  await sql`select ${ new Uint16Array(buffer) }::bytea, ${ Buffer.from(buffer) }::bytea`
+  await sql`select * from files where data in ${ sql([buffer, view]) }`
+  await sql`select ${ [buffer, view] }::bytea[]`
+
   const q = sql`select ${ new Date() } as d`
   const text: string = q.text
   const parameters: any[] = q.parameters
