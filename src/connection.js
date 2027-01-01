@@ -1159,6 +1159,7 @@ export function Connection(ready, options, events) {
   function EmptyQueryResponse() {
     const item = sent[0]
     item.kind === 'simple' && (item.results.push(item.result), item.result = new Result())
+    item.flushing && sync(item)
     item.nosync && !item.error && part()
   }
 
