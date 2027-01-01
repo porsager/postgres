@@ -52,6 +52,7 @@ export class Query extends Promise {
     this.connection = undefined
     this.onwrite = undefined
     this.parts = undefined
+    this.reading = undefined
     this.isRaw = undefined
     this.cursorFn = undefined
     this.cursorRows = undefined

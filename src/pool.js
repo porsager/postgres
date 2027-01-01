@@ -713,7 +713,8 @@ export function Pool(options, types) {
           return refuse(q, ended(x))
 
         queries.add(q)
-        chain = chain.then(() => new Promise(resolve => {
+        q.reading && (chain = chain.then(() => q.reading))
+        chain = chain.then(() => q.reading ? queries.delete(q) : new Promise(resolve => {
           const done = () => (queries.delete(q), resolve())
           q.onwrite = resolve
           q.watch(done, done)
