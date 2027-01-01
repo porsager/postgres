@@ -65,6 +65,16 @@ t('Cursor yields rows of commands without a row count', async() => {
   return ['1,1', order.join(',')]
 })
 
+t('A cursor on an empty query resolves without a batch, and the next query runs', async() => {
+  const sql = postgres({ ...options, max: 1 })
+      , batches = []
+  await sql.unsafe('').cursor(1, x => batches.push(x))
+  for await (const x of sql``.cursor())
+    batches.push(x)
+  const [{ x }] = await sql`select 1 as x`
+  return ['0 1', batches.length + ' ' + x, await sql.end()]
+})
+
 t('Cursor cancel', async() => {
   let result
   await sql`select * from generate_series(1,10) as x`.cursor(async([{ x }]) => {
