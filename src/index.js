@@ -85,7 +85,9 @@ function Postgres(a, b) {
   return sql
 
   function handler(q) {
-    pool.query(q)
+    q.reading
+      ? q.reading.then(() => q.reading || pool.query(q))
+      : pool.query(q)
   }
 
   function Sql(handler) {
@@ -162,12 +164,15 @@ function Postgres(a, b) {
 
     function file(path, args = [], options = {}) {
       arguments.length === 2 && !Array.isArray(args) && (options = args, args = [])
-      const fileHandler = query => fs.readFile(path, 'utf8', (err, string) => {
-        if (err)
-          return query.reject(err)
-        query.strings = [string.replace(/^\ufeff/, '')]
+      const fileHandler = query => {
+        query.reading = new Promise(resolve => fs.readFile(path, 'utf8', (err, string) => {
+          err
+            ? query.reject(err)
+            : (query.strings = [string.replace(/^\ufeff/, '')], query.reading = null)
+          resolve()
+        }))
         handler(query)
-      })
+      }
       Object.assign(fileHandler, handler)
       return new Query([], args, fileHandler, {
         ...options,
@@ -280,7 +285,7 @@ function Postgres(a, b) {
               return q.reject(after || (after = rolledBack()))
             if (over())
               return q.reject(Errors.generic('UNSAFE_TRANSACTION', 'The transaction has ended'))
-            q.watch(null, e => uncaught || (uncaught = e))
+            q.watch(null, e => uncaught || q.reading || (uncaught = e))
             lease.send(q)
           }, { cancel: pool.cancel }))
 

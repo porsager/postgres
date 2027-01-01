@@ -38,6 +38,33 @@ t('sql file starting with a byte order mark', async() => {
   }
 })
 
+t('sql file in a transaction or on a reserved connection runs in the order it was made', async() => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'order-')), 'x.sql')
+  fs.writeFileSync(file, 'delete from test')
+  await sql`create table test (x int)`
+  const reserved = await sql.reserve()
+  try {
+    await Promise.all([reserved.file(file), reserved`insert into test values (1)`])
+    const first = await reserved`select x from test`
+    reserved.release()
+    await sql.begin(sql => [sql.file(file), sql`insert into test values (2)`])
+    return ['1 2', [...first, ...await sql`select x from test`].map(x => x.x).join(' ')]
+  } finally {
+    reserved.release()
+    fs.rmSync(path.dirname(file), { recursive: true, force: true })
+  }
+})
+
+t('sql file that can not be read does not roll back the transaction when caught', async() => {
+  await sql`create table test (x int)`
+  await sql.begin(async sql => {
+    const code = sql.file(rel('missing.sql')).catch(x => x.code)
+    await sql`insert into test values (1)`
+    return code
+  })
+  return [1, (await sql`select x from test`)[0].x]
+})
+
 t('Parameters in file', async() => {
   const result = await sql.file(
     rel('select-param.sql'),
