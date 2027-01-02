@@ -209,8 +209,10 @@ function one(fn) {
 
 export function startup(w, parameters) {
   w.untyped().i32(196608)
-  for (const k in parameters)
-    parameters[k] && w.str(unbroken(k, k)).str(unbroken(k, '' + parameters[k]))
+  for (const k in parameters) {
+    const x = parameters[k]
+    ;(x || x === 0 || x === false) && w.str(unbroken(k, k)).str(unbroken(k, '' + x))
+  }
 
   return w.u8(0).endUntyped()
 }
