@@ -73,6 +73,14 @@ t('Startup has no type byte and ends with an empty name', async() => {
   ]
 })
 
+t('Startup sends a parameter that is 0 or false, and leaves out one without a value', async() => {
+  const body = Buffer.concat([i32(196608), str('statement_timeout'), str('0'), str('jit'), str('false'), Buffer.from([0])])
+  return [
+    hex(Buffer.concat([i32(body.length + 4), body])),
+    hex(p.Startup({ statement_timeout: 0, jit: false, search_path: undefined, TimeZone: null, application_name: '' }))
+  ]
+})
+
 t('SSLRequest and CancelRequest', async() => [
   hex(Buffer.concat([i32(8), i32(80877103), i32(16), i32(80877102), i32(1234), i32(-5)])),
   hex(Buffer.concat([p.SSLRequest(), p.Cancel(1234, -5)]))
